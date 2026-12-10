@@ -1,0 +1,111 @@
+---
+name: article-finder
+description: Find and download legal open-access PDFs of academic articles by DOI or PMID (Unpaywall, OpenAlex, Crossref, Semantic Scholar, arXiv, Europe PMC/PMC, CORE, OSF/PsyArXiv, DOAJ, Zenodo, your own Zotero library), check each file is the right article, and keep them in a local article repository with a cache. Use when the user asks to find, fetch, download or get the PDF or full text of a paper, or gives a DOI, PMID or paper title and wants the article.
+license: AGPL-3.0-only
+---
+
+# article-finder
+
+SKILL_DIR: (not set by an installer; use the folder that contains this SKILL.md)
+
+Every command below starts with `SKILL_DIR`. Replace it with the path on the
+`SKILL_DIR:` line above (quote it; it may contain spaces).
+
+Run the scripts with `uv run` when `uv` is available (it installs the one
+optional dependency, `pypdf`, automatically). Otherwise use `python3` (or `python`
+on Windows); without `pypdf` the identity check falls back to the `pdftotext`
+program, and without either it is reported as `unverified`.
+
+## What this skill will and will not do
+
+- Only legal open-access routes and the user's own Zotero library. It never
+  scrapes search engines, never drives a browser, never solves bot checks and
+  never works around a paywall. If an article is closed access, say so and
+  suggest the user's library, interlibrary loan, or emailing the author.
+- It sends the user's contact email to Unpaywall, Crossref and OpenAlex only.
+- It needs internet access. If every source reports a network error and you run
+  in a sandbox without network, ask the user to allow network access for this
+  command rather than reporting the article as unavailable.
+
+## Step 1 - Already have it?
+
+```
+uv run "SKILL_DIR/scripts/cache_check.py" "<DOI>"
+```
+
+Exit 0 = already stored (the JSON `path` is the file); status `hit_unverified`
+means it could not be confirmed to be the right article (say so). Exit 1 = not
+stored. Exit 3 = the repository is missing or empty, or Zotero could not be
+read, so a miss proves nothing; mention the `repository.root` and `chosen_by` it
+printed. Exit 2 = the repository is corrupt or damaged (unreadable index, an
+entry whose file is missing, empty or of another size than recorded, or that
+points outside the repository): stop and
+tell the user.
+
+## Step 2 - Turn the request into a DOI
+
+- DOI or `https://doi.org/...` link: use it as given.
+- PubMed ID: pass it as `PMID:12345678` (resolved through Europe PMC).
+- Title, author or citation text: run
+  `uv run "SKILL_DIR/scripts/search_title.py" "<title>" --author "<surname>" --year <year>`,
+  then **show the user the best candidate (title, first authors, year, journal)
+  and confirm it is the right paper before downloading.** Never pick a DOI by
+  title similarity alone.
+
+## Step 3 - Download
+
+```
+uv run "SKILL_DIR/scripts/find_pdf.py" "<DOI>" --pretty
+uv run "SKILL_DIR/scripts/find_pdf.py" --batch dois.txt        # one per line, JSON line per item
+uv run "SKILL_DIR/scripts/find_pdf.py" "<DOI>" --dry-run --pretty  # list links only (exit 0 only if a link was listed)
+```
+
+If the command stops with exit 2 and asks for an email, ask the user for their
+email address and run `uv run "SKILL_DIR/scripts/find_pdf.py" --set-email <their email>`
+once. Never invent an address.
+
+Read the JSON and report, in plain words:
+
+| `status` (exit code) | What to tell the user |
+|---|---|
+| `found` (0) | The file `path`, the `source`, and that its identity was confirmed (`identity.method`: the DOI on the first pages, or the title when page 1 prints no other DOI). |
+| `found_unverified` (0) | The file `path`, and that it **could not be confirmed** to be the right article (`identity.detail`). If the detail names a different DOI on page 1, it may be a comment, erratum, reply or preprint with the same title. Suggest they open it and check. |
+| `not_found` (1) | Every source that was asked had no open copy. Likely closed access. |
+| `incomplete` (3) | Not found, but some sources were blocked, failed or were skipped (list them from `sources` with their `reason`). Trying again later may help. |
+| `error` (2) | Show the `error` message (bad input, no email, a corrupt or damaged repository, or an unexpected failure). |
+
+If `try_in_browser` is present, give the user those links: the site refused
+this script (often a bot check) but usually opens in their own browser. If they
+save the PDF, add it with Step 4. Never try to get past the site's check.
+
+Always check `quarantined`: a non-empty list means a source served a
+**different article** (or a cut-off file). Name the requested DOI and the
+`printed_dois`; the file is kept in the repository's `quarantine/` folder and was
+not stored as this article. Never move it into the repository by hand.
+
+Every result names the repository folder (`repository.root`) and how it was
+chosen (`ARTICLE_REPOSITORY` or the default `~/ArticleLibrary`). Mention it
+the first time, and whenever a lookup looks wrong.
+
+Optional flags: `--try-publisher-urls` also tries the publisher's own pages and
+guessed PDF addresses (off by default; usually works only on a campus network
+with a subscription); `--output <folder>` saves there instead of the repository;
+`--no-zotero` skips the Zotero library.
+
+## Step 4 - A PDF the user already has
+
+```
+uv run "SKILL_DIR/scripts/ingest_pdf.py" "<file.pdf>" --doi "<DOI>"
+```
+
+It copies the file into the repository after checking that it is a PDF and that
+its first page does not print a different DOI. It never overwrites a different
+file already stored under that DOI.
+
+## Notes
+
+- Sources, their order and limits: `SKILL_DIR/references/sources.md`.
+- Repository layout and exit codes: `SKILL_DIR/references/repository.md`.
+- Each run appends one line (sources, states, timings; never the email) to
+  `events.jsonl` in the user config folder (`%APPDATA%\article-finder` on
+  Windows, `~/.config/article-finder` elsewhere). `--no-log` turns this off.

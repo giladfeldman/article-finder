@@ -1,0 +1,264 @@
+# article-finder
+
+An agent skill that finds **legal open-access PDFs** of academic articles, checks
+that each file really is the article you asked for, and keeps them in a folder on
+your computer so nothing is downloaded twice. It works in **Claude Code**,
+**Codex** and **OpenCode** (one copy, the Agent Skills format), and the scripts
+also run on their own from a terminal.
+
+You give your agent a DOI (the identifier that starts with `10.`), a PubMed
+ID, or a title; it returns the path of the PDF or tells you plainly why it could
+not get one.
+
+## Quick start
+
+**1. Check you have Python 3.10 or newer.** Open a terminal (on Windows: PowerShell)
+and type `python --version` (`python3 --version` on macOS). If it is missing or
+older, install it from [python.org](https://www.python.org/downloads/).
+
+**2. Install uv** (recommended: it lets the skill check that each PDF is the right
+article). Windows, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+macOS or Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Then close the terminal and open a new one. (More options: [uv's install page](https://docs.astral.sh/uv/getting-started/installation/).)
+
+**3. Get article-finder.** Either click **Code → Download ZIP** on this page and unzip
+it, or, if you use git:
+
+```bash
+git clone https://github.com/giladfeldman/article-finder.git
+```
+
+**4. Run the installer** from inside the `article-finder` folder. Windows (PowerShell):
+
+```powershell
+cd article-finder
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+macOS or Linux:
+
+```bash
+cd article-finder
+./install.sh
+```
+
+It finds which agents you have and copies the skill to each. It prints where.
+
+**5. Restart your agent** and ask it, for example:
+
+> Find the PDF of PubMed article 16060722
+
+(That is Ioannidis, 2005, "Why most published research findings are false", which is open access.)
+
+The first time, the agent asks for your email address (see
+[Your email address and privacy](#your-email-address-and-privacy)). The PDF is saved in
+`ArticleLibrary/fulltext/` in your home folder (on Windows, the folder named by
+`%USERPROFILE%`), and the agent tells you the exact path.
+
+## What you can ask
+
+- *"Find the PDF of 10.xxxx/xxxxx"* — any DOI (it starts with `10.`), or a `https://doi.org/...` link.
+- *"Get PMID 16060722"* — a PubMed ID.
+- *"Get me 'Why most published research findings are false' by Ioannidis"* — a title.
+  The agent first shows you the article it matched (title, authors, year, journal) and
+  downloads only after you confirm.
+- *"Do I already have 10.xxxx/xxxxx?"* — checks your library without
+  downloading.
+- *"Add this PDF I downloaded to my article library: Downloads/paper.pdf, its DOI is 10.…"*
+- A list of DOIs in a text file, one per line: *"Find PDFs for every DOI in dois.txt"*.
+
+When it cannot get a file, it says why: closed access, a site that refused the
+download (it then gives you links to open in your own browser), or a service that
+did not answer (try again later).
+
+## What it does
+
+1. Looks in your local article repository (default `~/ArticleLibrary`) and,
+   if you use Zotero, in your own Zotero library.
+2. Asks open-access services, in this order: Unpaywall, Crossref, OpenAlex,
+   Semantic Scholar, arXiv, Europe PMC / PubMed Central, CORE (if you have a free
+   key), OSF / PsyArXiv, DOAJ, Zenodo.
+3. Downloads the first PDF link that works and checks it: it must be a real PDF
+   (not a web page saved as `.pdf`, not cut off), and the article's DOI or title
+   must appear on its first pages. A title match counts only when page 1 prints no
+   other DOI: a comment, erratum, reply or preprint can share the title, so such a
+   file is kept but reported as unverified. A file that turns out to be a different
+   article is kept aside in `quarantine/` and never stored as yours.
+4. Reports every source it asked and what each one answered (`ok`, `not_found`,
+   `blocked`, `skipped` with the reason, `skipped_upstream_failed`, `error`).
+
+## Legal open access only
+
+article-finder only uses services that provide open-access copies, plus your own
+Zotero library. It does **not** scrape search engines, drive a web browser, solve
+bot checks, use shadow libraries, or log in through your institution. If an
+article is closed access it says so; ask your library, use interlibrary loan, or
+email the authors.
+
+An optional flag, `--try-publisher-urls`, also tries the publisher's own web page
+and a few guessed publisher PDF addresses. It is off by default and usually only
+works on a campus network whose library subscribes to the journal.
+
+## Your email address and privacy
+
+Unpaywall requires a contact email, and Crossref and OpenAlex ask for one to give
+you faster, more reliable service. **Your email is sent to those three services
+only**, nothing else. The first run asks for it once (or, inside an agent, the
+agent asks you and saves it with `--set-email`). It is stored in:
+
+- Windows: `%APPDATA%\article-finder\config.env`
+- macOS and Linux: `~/.config/article-finder/config.env`
+
+The same folder holds `events.jsonl`: one line per run listing which sources
+answered what and how long they took, for your own troubleshooting. It never
+contains your email and is never sent anywhere. Use `--no-log` to switch it off.
+
+Optional keys, in the environment or in `config.env`: `CORE_API_KEY` (free, from
+core.ac.uk), `S2_API_KEY` (Semantic Scholar). Other settings: `ARTICLE_REPOSITORY`
+(where PDFs are kept), `ZOTERO_DATA_DIR` (if your Zotero data folder is not found
+automatically).
+
+## Install
+
+The steps are in [Quick start](#quick-start). Python 3.10 or newer is required;
+[uv](https://docs.astral.sh/uv/) is recommended, because it installs the one optional
+dependency, `pypdf`, which the identity check uses. Without it, downloaded files are
+saved but reported as unverified.
+
+The installer copies the skill into the user skill folder of every agent it finds
+(`--agents claude,codex,opencode` / `-Agents ...` to choose):
+
+| Agent | Folder |
+|---|---|
+| Claude Code | `~/.claude/skills/article-finder` |
+| Codex | `~/.agents/skills/article-finder` |
+| OpenCode | uses the Claude Code or Codex copy above (OpenCode reads both folders); only if neither is installed, `~/.config/opencode/skills/article-finder` |
+
+Run the installer again to update; the previous copy is kept in an
+`article-finder-backups` folder next to the skills folder (the installer prints
+where). If a *different* skill called `article-finder` is already there, the
+installer leaves it untouched and tells you; add `--replace` (`-Replace` on
+Windows) to move it to that backup folder and install this one. The installer
+never deletes anything: if a folder cannot be moved (a file in it is open), it
+stops and changes nothing. Restart your agent afterwards.
+
+article-finder needs internet access. If your agent runs commands in a sandbox
+without network (for example Codex's `workspace-write` mode), allow network access
+for it or approve the command when the agent asks.
+
+## Using it from a terminal
+
+You do not need this to use the skill through your agent. From inside the
+`article-finder` folder (`uv run`, or `python` without uv):
+
+```bash
+uv run scripts/find_pdf.py <DOI> --pretty
+uv run scripts/find_pdf.py PMID:<pubmed id>
+uv run scripts/find_pdf.py --batch dois.txt          # one DOI per line
+uv run scripts/find_pdf.py <DOI> --dry-run --pretty
+uv run scripts/search_title.py "Why most published research findings are false" --author Ioannidis
+uv run scripts/cache_check.py <DOI>
+uv run scripts/ingest_pdf.py "my copy.pdf" --doi <DOI>
+```
+
+Every result says which repository folder was used and how it was chosen.
+
+## Exit codes (for scripts and automation)
+
+| Code | `find_pdf.py` | `cache_check.py` |
+|---|---|---|
+| 0 | found (`found`, or `found_unverified` when the identity could not be checked); a dry run that listed at least one link | already stored (`hit`, or `hit_unverified`) |
+| 1 | not found: every source asked had no open copy | not stored |
+| 2 | error: bad input, no email configured, a corrupt or damaged repository (unreadable index, an entry whose file is missing or that points outside the repository), or an unexpected failure | the same |
+| 3 | incomplete: nothing found, and some source was blocked, failed or skipped | repository missing or empty, or Zotero unreadable: a miss proves nothing |
+
+A batch exits with the most severe code among its items (2, then 3, then 1; 0
+only if everything was found). `ingest_pdf.py`: 0 stored, 1 refused, 2 error.
+
+## Updating and removing
+
+**Update:** get the new version (download the ZIP again, or `git pull` in the
+folder) and run the installer again. Your email, settings and article library are
+kept; the previous copy of the skill is moved to an `article-finder-backups`
+folder (the installer prints where).
+
+**Remove:** delete the skill folder(s) listed under [Install](#install) and restart
+your agent. Your settings are in the config folder named under
+[Your email address and privacy](#your-email-address-and-privacy), and your PDFs
+in `~/ArticleLibrary`; delete those too only if you no longer want them.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The agent does not seem to know the skill | Restart the agent after installing. Check the installer printed a folder for your agent; if it found none, run it with `--agents claude` (or `codex`, `opencode`; on Windows `-Agents claude`). |
+| `running scripts is disabled on this system` (Windows) | Run the installer exactly as shown above, with `powershell -ExecutionPolicy Bypass -File install.ps1`. |
+| `python` or `uv` is "not recognized" / "not found" | Install it (Quick start, steps 1-2), then open a **new** terminal and restart the agent. |
+| Every source reports a network error | Your agent may be blocking internet access for commands (Codex's default sandbox does). Allow network access for this command when asked, or in the agent's settings. |
+| "could not be confirmed to be the right article" | The file was saved, but its first page does not show the DOI you asked for; it may be a preprint, comment or erratum with the same title. Open it and check. |
+| A file was put in `quarantine/` | A service sent a different article. It was kept aside, not stored as yours; you can ignore or delete it. |
+| "not found" or "closed access" | No legal open copy exists online. Ask your library, use interlibrary loan, or email the authors. If you get the PDF elsewhere, ask the agent to add it to your library. |
+| "incomplete" | Some services did not answer or refused. Try again later. |
+| The installer says a different `article-finder` is already installed | It changed nothing. Re-run with `--replace` (`-Replace` on Windows) to move the old one to the backup folder and install this one. |
+
+## Not supported
+
+- Closed-access articles (see above), and anything requiring a login.
+- Titles and free-text citations directly: they are first matched to a DOI with
+  `search_title.py`, and you confirm the match.
+- Bulk harvesting of whole journals or years.
+- Formats other than PDF (HTML, XML, Word).
+- macOS has not been tested yet.
+
+## Tested
+
+| | Claude Code | Codex | OpenCode |
+|---|---|---|---|
+| Windows 11 | installer + lookup script passed (no agent run) | installer + lookup script passed (no agent run) | not run yet |
+| Linux (Debian 12, Docker) | passed | passed | not run yet |
+| macOS | untested | untested | untested |
+
+All runs used the final 1.0.0 code (Linux 2026-12-09, Windows 2026-12-10).
+Details, versions and dates: [tests/matrix/results.md](tests/matrix/results.md).
+
+**How well it finds articles.** In a pre-registered pilot on 40 random DOIs
+(2010–2024, 30 open access and 10 closed), article-finder and
+[fetchpdf](https://github.com/The-Metascience-Observatory/fetchpdf), a similar
+open-source tool, found a similar number of correct PDFs (15 and 13; the
+difference is not statistically clear), and neither saved a wrong article.
+article-finder was faster (median 18 s against 61 s per DOI). Both found
+little for closed-access papers (1 of 10 each). Expect it to find roughly
+half of open-access papers on its own; for the rest, it tells you why it
+stopped.
+
+Developers: `uv run --python 3.10 -m pytest -q` runs the test suite. It uses a
+local test server and synthetic PDFs only; it makes no network requests.
+
+## Support
+
+Best effort; issues and pull requests are welcome.
+
+<!-- license-citation:start -->
+## License and citation
+
+Copyright (C) 2026 Gilad Feldman.
+
+This software is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You may use, study, modify and share it, including for commercial purposes, provided that the complete source code of any modified version is published under the same licence - including when the modified version is offered as a hosted online service.
+
+**Commercial licences** without these conditions are available from the author: Gilad Feldman (https://orcid.org/0000-0003-2812-6599).
+
+**How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
+
+> Feldman, G. (2026). *article-finder: legal open-access article retrieval for AI coding agents* (Version 1.0.0) [Computer software].
+
+<!-- license-citation:end -->

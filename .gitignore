@@ -1,0 +1,10 @@
+_export/
+__pycache__/
+*.pyc
+.venv/
+tmp/
+/.claude/
+.env
+.pytest_cache/
+TODO.md
+communications/
