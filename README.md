@@ -78,24 +78,100 @@ The first time, the agent asks for your email address (see
 - A list of DOIs in a text file, one per line: *"Find PDFs for every DOI in dois.txt"*.
 
 When it cannot get a file, it says why: closed access, a site that refused the
-download (it then gives you links to open in your own browser), or a service that
-did not answer (try again later).
+download or whose rules do not allow programs (it then gives you links to open in
+your own browser), or a service that did not answer (try again later).
 
 ## What it does
 
 1. Looks in your local article repository (default `~/ArticleLibrary`) and,
    if you use Zotero, in your own Zotero library.
-2. Asks open-access services, in this order: Unpaywall, Crossref, OpenAlex,
-   Semantic Scholar, arXiv, Europe PMC / PubMed Central, CORE (if you have a free
-   key), OSF / PsyArXiv, DOAJ, Zenodo.
+2. Asks open-access services one after another (the full list, in order, is in
+   [How it finds articles](#how-it-finds-articles)).
 3. Downloads the first PDF link that works and checks it: it must be a real PDF
    (not a web page saved as `.pdf`, not cut off), and the article's DOI or title
    must appear on its first pages. A title match counts only when page 1 prints no
    other DOI: a comment, erratum, reply or preprint can share the title, so such a
-   file is kept but reported as unverified. A file that turns out to be a different
+   file is kept but reported as unverified, and so is a PDF whose text cannot be
+   read. A file that turns out to be a different
    article is kept aside in `quarantine/` and never stored as yours.
 4. Reports every source it asked and what each one answered (`ok`, `not_found`,
    `blocked`, `skipped` with the reason, `skipped_upstream_failed`, `error`).
+5. If the journal version cannot be found but a preprint of the same article can,
+   it gets the preprint and says so clearly: the result is marked `preprint`, with
+   the preprint's own DOI, because its text and numbers may differ from the
+   published article.
+
+## How it finds articles
+
+Before each service below was added, its terms of use and its `robots.txt` file
+(the file where a website says what automated programs may do) were read. The exact
+rule and its web address for every service are in
+[references/sources.md](references/sources.md).
+
+The services answer with links, and those links point to many other websites
+(journals, university repositories). Their rules were not all read. What
+article-finder does with such a link:
+
+- A site on its list of sites whose rules forbid programs, or whose rules could not
+  be read (SSRN, bioRxiv, PubMed Central's website and others), is never contacted:
+  you get the link to open in your own browser (`try_in_browser`). This is a list of
+  known sites, not a check of every site.
+- A link that a service gives as a PDF file is downloaded, from whatever site it is
+  on.
+- A link that may be a web page rather than a file (a "full text" link, a `doi.org`
+  or `hdl.handle.net` link) is not downloaded as a PDF. The page is read only on a
+  short list of repositories whose rules and `robots.txt` allow it, and `doi.org` and
+  `hdl.handle.net` are asked only through their official programming interface;
+  any other page goes to your browser.
+
+It tries these, in this order, and stops at the first file that passes its checks:
+
+| # | Where | What it covers | What it needs |
+|---|---|---|---|
+| 1 | Your article library | articles you already have | nothing |
+| 2 | Your Zotero library | PDFs you saved in Zotero | Zotero installed (optional) |
+| 3 | Unpaywall | open copies of journal articles, all disciplines | your email |
+| 4 | Crossref | PDF links publishers register; also says if a preprint exists | your email |
+| 5 | OpenAlex | open copies listed in a large index of scholarly works | your email; a free key is optional |
+| 6 | Semantic Scholar | open PDFs it has found; arXiv and PubMed Central ids | nothing (a free key avoids "too busy" refusals) |
+| 7 | arXiv | physics, maths, computer science, economics preprints | an arXiv id |
+| 8 | Europe PMC | biomedical and life-science articles and preprints | nothing |
+| 9 | PubMed Central | the open-access subset of PubMed Central, through its official cloud copy | a PubMed Central id |
+| 10 | CORE | papers in university repositories worldwide | a free CORE key (optional) |
+| 11 | OSF Preprints | PsyArXiv, SocArXiv, MetaArXiv, EdArXiv and other OSF preprints | an OSF preprint DOI |
+| 12 | DOAJ | articles in fully open-access journals | nothing |
+| 13 | Zenodo | files deposited in Zenodo | a Zenodo DOI |
+| 14 | DataCite | DOIs from data and document repositories | a DOI that Crossref does not know |
+| 15 | Figshare | files deposited in Figshare | a Figshare DOI |
+| 16 | PsychArchives | psychology preprints and reports (ZPID) | a PsychArchives DOI |
+| 17 | HAL | the French national open archive, all disciplines | nothing |
+| 18 | ERIC | education research, including reports ERIC holds | nothing |
+| 19 | OSTI.GOV | US Department of Energy research reports and articles | nothing |
+| 20 | PubMed LinkOut | free full-text links that PubMed lists | a PubMed ID |
+| 21 | OpenAIRE | open copies in European repositories (at most 60 questions an hour) | nothing |
+| 22 | Repository pages | the PDF on pages of a few repositories that allow programs (World Bank Open Knowledge, OSTI, Jxiv, Copernicus journals, PsychArchives) | a link from one of the services above |
+| 23 | Japan Link Center | Japanese articles and preprints (Jxiv); J-STAGE articles go to your browser | a Japanese DOI |
+| 24 | bioRxiv and medRxiv | biology and medical preprints: it finds the latest version and gives you the link, because their rules for programs could not be read | a bioRxiv or medRxiv DOI |
+| 25 | Browser-only sites | SSRN, Persée, OpenEdition, TechRxiv, IMF eLibrary: their rules do not allow programs, so you get the link | nothing |
+| 26 | The publisher's page | the publisher's own PDF; usually needs a campus network | you switch it on (`--try-publisher-urls`) |
+| 27 | A preprint of the article | only if nothing above worked: your article library first, then steps 3-25 for the preprint (not Zotero, not the publisher's page, no further preprint) | a known preprint (from Crossref or bioRxiv) |
+
+Many articles are simply not open access. Then nothing on this list has them, and
+article-finder tells you so.
+
+## Sources we deliberately do not use
+
+| Not used | Why |
+|---|---|
+| Shadow libraries (pirate copies of paywalled papers) | they break copyright law |
+| Google Scholar, and paid search-scraping services (SerpApi and similar) | Google's terms forbid automated searching; the paid services exist to get around that |
+| Academic social networks (e.g. Academia.edu) | sign-in needed; their terms forbid automated downloading |
+| Institutional proxy login and university sign-in | it would use your personal library access in a way your library's licence does not allow; ask your library instead |
+| Bot-check or CAPTCHA solving, browser automation | it gets around a site's decision not to serve programs |
+| OA.mg | it shows OpenAlex data, which article-finder already asks directly, and its terms forbid scripts |
+| Dimensions, Lens, BASE | sign-up, paid, or non-commercial-only terms for programs; they mostly point to copies the services above already find |
+| Internet Archive Scholar, CiteSeerX, RePEc, PhilArchive directly | no program access that their terms clearly allow for this use, or the copies are found through the services above |
+| SSRN, Persée, OpenEdition, J-STAGE, TechRxiv, IMF eLibrary, SSOAR, bioRxiv/medRxiv downloads | their rules forbid programs, or could not be read: you get the link for your own browser |
 
 ## Legal open access only
 
@@ -107,13 +183,15 @@ email the authors.
 
 An optional flag, `--try-publisher-urls`, also tries the publisher's own web page
 and a few guessed publisher PDF addresses. It is off by default and usually only
-works on a campus network whose library subscribes to the journal.
+works on a campus network whose library subscribes to the journal. The publisher's
+terms were not read for this; each page and PDF address is fetched only where the
+publisher's `robots.txt` allows it.
 
 ## Your email address and privacy
 
 Unpaywall requires a contact email, and Crossref and OpenAlex ask for one to give
 you faster, more reliable service. **Your email is sent to those three services
-only**, nothing else. The first run asks for it once (or, inside an agent, the
+only**, nothing else (PubMed's service gets only the program's name). The first run asks for it once (or, inside an agent, the
 agent asks you and saves it with `--set-email`). It is stored in:
 
 - Windows: `%APPDATA%\article-finder\config.env`
@@ -124,7 +202,8 @@ answered what and how long they took, for your own troubleshooting. It never
 contains your email and is never sent anywhere. Use `--no-log` to switch it off.
 
 Optional keys, in the environment or in `config.env`: `CORE_API_KEY` (free, from
-core.ac.uk), `S2_API_KEY` (Semantic Scholar). Other settings: `ARTICLE_REPOSITORY`
+core.ac.uk), `S2_API_KEY` (free, from Semantic Scholar), `OPENALEX_API_KEY` (free,
+from openalex.org; also lets `search_title.py` search OpenAlex as well as Crossref). Other settings: `ARTICLE_REPOSITORY`
 (where PDFs are kept), `ZOTERO_DATA_DIR` (if your Zotero data folder is not found
 automatically).
 
@@ -209,6 +288,9 @@ in `~/ArticleLibrary`; delete those too only if you no longer want them.
 | A file was put in `quarantine/` | A service sent a different article. It was kept aside, not stored as yours; you can ignore or delete it. |
 | "not found" or "closed access" | No legal open copy exists online. Ask your library, use interlibrary loan, or email the authors. If you get the PDF elsewhere, ask the agent to add it to your library. |
 | "incomplete" | Some services did not answer or refused. Try again later. |
+| Links under `try_in_browser` | These sites refused the program, or their rules do not allow programs. Open the link yourself; if you save the PDF, ask the agent to add it to your library. |
+| The result says `PREPRINT` | The journal version was not found, but a preprint of the same article was. Its text and numbers may differ from the published version. |
+| `version` is `unknown` | The file does not print the DOI you asked for (it matched by title, or could not be read), so it does not show whether it is the preprint, the accepted manuscript or the journal version. Open it and check. |
 | The installer says a different `article-finder` is already installed | It changed nothing. Re-run with `--replace` (`-Replace` on Windows) to move the old one to the backup folder and install this one. |
 
 ## Not supported
@@ -224,11 +306,12 @@ in `~/ArticleLibrary`; delete those too only if you no longer want them.
 
 | | Claude Code | Codex | OpenCode |
 |---|---|---|---|
-| Windows 11 | installer + lookup script passed (no agent run) | installer + lookup script passed (no agent run) | not run yet |
-| Linux (Debian 12, Docker) | passed | passed | not run yet |
+| Windows 11 | 1.0.0 only: installer + lookup script passed (no agent run) | 1.0.0 only: installer + lookup script passed (no agent run) | not run yet |
+| Linux (Debian 12, Docker) | passed (1.1.0) | passed (1.1.0) | not run yet |
 | macOS | untested | untested | untested |
 
-All runs used the final 1.0.0 code (Linux 2026-12-09, Windows 2026-12-10).
+Linux was run on version 1.1.0 (2026-12-11, final code). The Windows row is from version 1.0.0
+(2026-12-10); Windows has not been re-run for 1.1.0.
 Details, versions and dates: [tests/matrix/results.md](tests/matrix/results.md).
 
 **How well it finds articles.** In a pre-registered pilot on 40 random DOIs
@@ -259,6 +342,6 @@ This software is licensed under the [GNU Affero General Public License v3.0](LIC
 
 **How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
 
-> Feldman, G. (2026). *article-finder: legal open-access article retrieval for AI coding agents* (Version 1.0.0) [Computer software].
+> Feldman, G. (2026). *article-finder: legal open-access article retrieval for AI coding agents* (Version 1.1.0) [Computer software]. https://github.com/giladfeldman/article-finder
 
 <!-- license-citation:end -->

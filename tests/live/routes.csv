@@ -1,0 +1,19 @@
+doi,route,expect,note
+10.1371/journal.pmed.0020124,pmc,found,PMC1182327 in the PMC Cloud bucket (earlier routes may find it first)
+PMID:16060722,pubmed_linkout,found,PMID input; the same article as above
+10.31222/osf.io/5qbxe_v1,osf,found,MetaArXiv prefix with a version suffix
+10.31227/osf.io/vtr7k_v1,osf,found,retired OSF provider prefix (INA-Rxiv); 4gn9s was replaced: its file is a DOCX
+10.1353/frf.2012.0006,hal,found,HAL deposit of a journal article
+10.1016/j.jtbi.2009.10.014,openaire,found,control: open copy in a European repository
+10.1037/emo0000932,eric,found,ERIC holds the full text
+10.2172/1221590,osti,found,OSTI report
+10.1596/26507,repository_page,found,World Bank Open Knowledge landing page
+10.3278/6001820gw,link_out,link_out,SSOAR (terms could not be read)
+10.51094/jxiv.2315,jalc,found,Jxiv preprint via Japan Link Center
+10.15036/arerugi.47.954_2,jalc,link_out,J-STAGE article (robots.txt disallows PDFs)
+10.2139/ssrn.4645688,link_out,link_out,SSRN
+10.3406/crai.2015.94804,link_out,link_out,Persée
+10.1101/2024.02.28.582571,biorxiv,link_out,bioRxiv preprint (PDF left to the browser)
+10.6084/m9.figshare.35259871.v1,figshare,found,Figshare item with a PDF; 12908282 was replaced: it holds only a ZIP
+10.23668/psycharchives.22796,psycharchives,found,PsychArchives item page
+10.48550/arxiv.1706.03762,arxiv,found,arXiv DOI

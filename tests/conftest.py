@@ -109,7 +109,8 @@ def home(tmp_path, monkeypatch):
     repo.mkdir()
     monkeypatch.setenv("ARTICLE_REPOSITORY", str(repo))
     monkeypatch.setenv("ACADEMIC_EMAIL", EMAIL)
-    for var in ("ZOTERO_DATA_DIR", "CORE_API_KEY", "S2_API_KEY", "ARTICLE_FINDER_NO_EVENTS"):
+    for var in ("ZOTERO_DATA_DIR", "CORE_API_KEY", "S2_API_KEY", "OPENALEX_API_KEY",
+                "ARTICLE_FINDER_NO_EVENTS"):
         monkeypatch.delenv(var, raising=False)
     return {"home": h, "config": cfg, "repo": repo}
 

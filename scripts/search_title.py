@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import af_config
 import af_http
 import af_repo
+import af_sources
 from af_config import EXIT_ERROR, EXIT_FOUND, EXIT_INCOMPLETE, EXIT_NOT_FOUND, ConfigError
 from af_http import FetchError, HttpClient
 
@@ -68,9 +69,8 @@ def crossref(http: HttpClient, title: str, author: str | None) -> list[dict]:
     return out
 
 
-def openalex(http: HttpClient, title: str, email: str) -> list[dict]:
-    url = (f"{af_http.BASE_URLS['openalex']}/works?search={urllib.parse.quote(title)}"
-           f"&per_page=5&mailto={urllib.parse.quote(email)}")
+def openalex(http: HttpClient, title: str, settings: dict[str, str]) -> list[dict]:
+    url = af_sources.openalex_url(f"/works?search={urllib.parse.quote(title)}&per_page=5", settings)
     data = http.json(url, polite=True)
     out = []
     for item in (data or {}).get("results") or []:
@@ -99,10 +99,19 @@ def _main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(json.dumps({"status": "error", "error": str(exc)}, ensure_ascii=False))
         return EXIT_ERROR
+    settings = af_config.load_settings()
+    settings["ACADEMIC_EMAIL"] = email
     http = HttpClient(email)
-    found, failures = [], []
-    for name, call in (("crossref", lambda: crossref(http, args.title, args.author)),
-                       ("openalex", lambda: openalex(http, args.title, email))):
+    found, failures, notes = [], [], []
+    services = [("crossref", lambda: crossref(http, args.title, args.author))]
+    # OpenAlex search counts against a daily allowance that, without a key, is meant
+    # for casual use; title search uses it only with the user's own free key.
+    if settings.get("OPENALEX_API_KEY"):
+        services.append(("openalex", lambda: openalex(http, args.title, settings)))
+    else:
+        notes.append("searched Crossref only; set OPENALEX_API_KEY (free key from openalex.org) "
+                     "to search OpenAlex too")
+    for name, call in services:
         try:
             found.extend(call())
         except FetchError as exc:
@@ -117,7 +126,7 @@ def _main(argv: list[str] | None = None) -> int:
     matching = [c for c in found if c["title_similarity"] > 0]
     code = EXIT_FOUND if matching else (EXIT_INCOMPLETE if failures else EXIT_NOT_FOUND)
     print(json.dumps({"query": vars(args), "candidates": found, "failures": failures,
-                      "exit_code": code,
+                      "notes": notes, "exit_code": code,
                       "next_step": "confirm title, authors and year match, then run find_pdf.py <doi>"},
                      ensure_ascii=False, indent=2))
     return code

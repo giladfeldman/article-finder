@@ -13,7 +13,8 @@ verdict:
 * ``unreadable``    a text extractor exists but could not read the file
 * ``unverified``    no text extractor available, no DOI or title to compare, or the
                     title matches but page 1 prints a different DOI (comment, erratum,
-                    reply or preprint with the same title)
+                    reply or preprint with the same title), or a versioned DOI (OSF
+                    "_v2", Figshare ".v1") whose file prints only the unversioned DOI
 
 Text comes from pypdf when installed, else the ``pdftotext`` program, else none.
 """
@@ -155,6 +156,21 @@ def _prints_doi(text: str, doi: str) -> bool:
     return re.search(pattern, text, re.IGNORECASE) is not None
 
 
+_VERSION_SUFFIX = [
+    re.compile(r"^(10\.\d{4,9}/osf\.io/[a-z0-9]+)_v\d+$", re.IGNORECASE),
+    re.compile(r"^(10\.6084/m9\.figshare\.\d+)\.v\d+$", re.IGNORECASE),
+]
+
+
+def unversioned_doi(doi: str) -> str:
+    """The DOI without its version suffix (OSF "_v2", Figshare ".v1"), else the DOI."""
+    for pattern in _VERSION_SUFFIX:
+        match = pattern.match(doi)
+        if match:
+            return match.group(1)
+    return doi
+
+
 def _words(text: str) -> list[str]:
     return [w.lower() for w in _WORD.findall(_fold(normalize_text(text)))]
 
@@ -194,6 +210,13 @@ def check_identity(data: bytes, doi: str, title: str | None = None,
     printed = dois_in_text(first)
     if _prints_doi(first, doi):
         return Identity(OK, "doi", f"page 1 prints {doi}", printed)
+    base = unversioned_doi(doi)
+    if base != doi and _prints_doi(text, base):
+        # The same work, but the file does not say which version it is (live 2026-12-10:
+        # a PDF for 10.6084/m9.figshare.12908282.v1 printed the DOI without ".v1").
+        return Identity(UNVERIFIED, "doi",
+                        f"pages 1-2 print {base}, the unversioned DOI of the requested {doi}; "
+                        "the version is not printed", printed)
     if _prints_doi(text, doi):
         if printed:
             # Page 1 is another article (a comment, reply, erratum) that only cites the

@@ -78,6 +78,20 @@ def now_iso() -> str:
     return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
 
 
+def entry_version(entry: dict) -> str:
+    """The ``version`` of an index entry. An entry without the field is ``requested``
+    only when its identity was confirmed by the DOI (entries stored before 1.1, and 1.1
+    entries of the requested version, carry no field); otherwise ``unknown``: a title
+    match or an unconfirmed file does not show which version it is."""
+    version = entry.get("version")
+    if isinstance(version, str) and version:
+        return version
+    detail = str(entry.get("identity_detail") or "")
+    if entry.get("identity") == "ok" and "title words" not in detail:
+        return "requested"
+    return "unknown"
+
+
 @dataclass
 class Repository:
     root: Path
@@ -185,7 +199,9 @@ class Repository:
         return "hit", {"path": str(path), "size": size,
                        "source": entry.get("source", "unknown"),
                        "title": entry.get("title", ""),
-                       "identity": entry.get("identity", "unrecorded")}
+                       "identity": entry.get("identity", "unrecorded"),
+                       "version": entry_version(entry),
+                       "version_doi": entry.get("version_doi")}
 
     BROKEN = ("missing_file", "damaged_file", "bad_entry")
 

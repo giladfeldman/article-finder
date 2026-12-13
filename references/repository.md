@@ -15,6 +15,21 @@ Location: `ARTICLE_REPOSITORY` (environment variable or `config.env`), else
   quarantine/<stem>__<hash>.pdf + .json   refused files (wrong article, cut off); never indexed
 ```
 
+A preprint found by the preprint hop is stored under the preprint's own DOI, with
+`"version_of": "<the DOI that was asked for>"` in its entry; the requested DOI gets
+no entry, so a later lookup of it searches again for the journal version.
+
+A file that is not shown to be the requested version is stored under the requested
+DOI with `"version"` (`latest`: a versioned OSF/Figshare DOI answered with the item's
+latest version; `published` or `preprint`: OpenAlex merges the DOI with that version
+and the file prints its DOI, given as `"version_doi"` (`published` only for an
+OpenAlex article or review record whose own location is a journal; any other record
+type, or a repository deposit typed "article", gives `unknown`); `unknown`: the file does not
+print the requested DOI, as with a title match or an unconfirmed or unreadable file).
+A later cache hit reports the same `version`. An entry without the field is the
+requested version when its identity was confirmed by the DOI, and `unknown`
+otherwise (entries stored before 1.1 have no field).
+
 The index has four states, reported as `repository.state`:
 
 | state | meaning | `cache_check.py` on a miss |
@@ -45,11 +60,13 @@ the known title also matches; or 85% of the title's words appear and page 1 prin
 other DOI),
 `wrong_article` (page 1 prints other DOIs and neither matches; quarantined),
 `truncated` (no PDF end marker; quarantined), `unreadable` (the text extractor
-failed; stored, labelled), `unverified` (no extractor, nothing to compare, or the
+failed; stored, labelled, status `found_unverified`, `version: "unknown"`, never
+reported as confirmed, also on a later cache hit), `unverified` (no extractor, nothing to compare, or the
 title matches but page 1 prints a different DOI, as a comment, erratum, reply or
 preprint with the same title would; or the DOI is printed only on page 2 and either
-page 1 prints another DOI or the title does not match; stored, labelled, status
-`found_unverified`).
+page 1 prints another DOI or the title does not match; or a versioned DOI (OSF
+`_v2`, Figshare `.v1`) whose pages 1-2 print only the unversioned DOI, so the work
+is right but its version is not shown; stored, labelled, status `found_unverified`).
 
 A copy in the user's Zotero library gets the same check (in `cache_check.py` too):
 every PDF attachment is tried, a wrong or cut-off one is never returned, and one

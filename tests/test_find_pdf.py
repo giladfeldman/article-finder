@@ -137,8 +137,8 @@ def test_upstream_failure_marks_dependent_routes(net, home, capsys):
 
 def test_crossref_link_403_is_blocked(net, home, capsys):
     net.json(f"/crossref/works/{DOI}", {"message": {"title": [TITLE], "link": [
-        {"URL": net.url("doi", "/tdm.pdf"), "content-type": "application/pdf"}]}})
-    net.route("/doi/tdm.pdf", (403, "text/html", b"forbidden"))
+        {"URL": net.url("publisher_site", "/tdm.pdf"), "content-type": "application/pdf"}]}})
+    net.route("/publisher_site/tdm.pdf", (403, "text/html", b"forbidden"))
     code, (doc,), _ = run_find([DOI], capsys)
     assert by_source(doc)["crossref"]["state"] == "blocked"
     assert code == 3
@@ -219,10 +219,12 @@ def test_publisher_urls_off_by_default(net, home, capsys):
 
 def test_publisher_urls_on_with_flag(net, home, capsys, monkeypatch):
     import af_sources
-    monkeypatch.setattr(af_sources, "_PUBLISHER_PATTERNS", [net.url("doi", "/guess/{doi}")])
-    net.route("/doi/guess/", (403, "text/html", b"no"))
+    # (a guess under the doi.org service would now be a resolver link: it is resolved
+    # through the DOI REST API, never fetched, so the guess lives on a publisher host)
+    monkeypatch.setattr(af_sources, "_PUBLISHER_PATTERNS", [net.url("publisher_site", "/guess/{doi}")])
+    net.route("/publisher_site/guess/", (403, "text/html", b"no"))
     code, (doc,), _ = run_find([DOI, "--try-publisher-urls"], capsys)
-    assert net.hits("/doi/")
+    assert net.hits("/doi/api/handles/") and net.hits("/publisher_site/guess/")
     assert by_source(doc)["publisher"]["state"] == "blocked"
 
 
@@ -244,7 +246,7 @@ def test_osf_and_zenodo_and_arxiv_doi_routes(net, home, capsys):
     assert code == 0 and doc["source"] == "zenodo"
 
     odoi = "10.31234/osf.io/abcde"
-    net.pdf("/osf/abcde/download", pdfgen.article_pdf(odoi, TITLE))
+    net.pdf("/osf/download/abcde/", pdfgen.article_pdf(odoi, TITLE))
     code, (doc,), _ = run_find([odoi], capsys)
     assert code == 0 and doc["source"] == "osf"
 
@@ -254,12 +256,22 @@ def test_osf_and_zenodo_and_arxiv_doi_routes(net, home, capsys):
     assert code == 0 and doc["source"] == "arxiv"
 
 
-def test_europe_pmc_render_route(net, home, capsys):
+def pmc_cloud(net, pmcid: str, data: bytes) -> None:
+    """The PMC Cloud bucket: the PDF first (routes match by prefix, in order), then the listing."""
+    net.pdf(f"/pmc_cloud/{pmcid}.1/{pmcid}.1.pdf", data)
+    net.route("/pmc_cloud/", (200, "application/xml", (
+        f"<ListBucketResult><Contents><Key>{pmcid}.1/{pmcid}.1.pdf</Key></Contents>"
+        "</ListBucketResult>").encode()))
+
+
+def test_europe_pmc_pmcid_is_fetched_from_the_pmc_cloud(net, home, capsys):
+    # 1.0 fetched Europe PMC's website render here; its terms allow only its APIs.
     net.json("/europe_pmc_api/search", {"resultList": {"result": [
         {"doi": DOI, "pmcid": "PMC1234567", "isOpenAccess": "Y", "title": TITLE}]}})
-    net.pdf("/europe_pmc_site/articles/PMC1234567", GOOD)
+    pmc_cloud(net, "PMC1234567", GOOD)
     code, (doc,), _ = run_find([DOI], capsys)
-    assert code == 0 and doc["source"] == "europe_pmc"
+    assert code == 0 and doc["source"] == "pmc"
+    assert all("/pmc_cloud/" in a["url"] for a in doc["attempts"])
 
 
 @pytest.mark.parametrize("raw", [
@@ -282,7 +294,7 @@ def test_pmcid_rejects_non_ids(raw):
 def test_openalex_link_form_pmcid_reaches_pmc_route(net, home, capsys):
     net.json("/openalex/works/", {"id": "https://openalex.org/W1", "title": TITLE, "ids": {
         "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/1234567"}})
-    net.pdf("/europe_pmc_site/articles/PMC1234567", GOOD)
+    pmc_cloud(net, "PMC1234567", GOOD)
     code, (doc,), _ = run_find([DOI], capsys)
     assert code == 0 and doc["source"] == "pmc"
 

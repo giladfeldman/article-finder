@@ -49,7 +49,12 @@ def test_a_response_at_the_size_cap_is_accepted(net, home, monkeypatch):
 
 @pytest.mark.parametrize("script", ["cache_check.py", "find_pdf.py"])
 def test_stdin_batch_is_read_as_utf8_with_bom_under_a_legacy_code_page(home, script):
-    env = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+    env = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0",
+               # The subprocess cannot use the fixture server: send every request to a
+               # closed local port so the test stays offline and fast.
+               HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9", NO_PROXY="")
+    for var in ("http_proxy", "https_proxy", "no_proxy"):
+        env.pop(var, None)
     # PYTHONIOENCODING is ignored by -I, so name the stdin encoding the way a Windows pipe gets it
     proc = subprocess.run([sys.executable, "-X", "utf8=0", str(SCRIPTS / script), "--batch", "-"],
                           input=b"\xef\xbb\xbf10.1234/syn.review3\n", capture_output=True,

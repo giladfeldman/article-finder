@@ -20,11 +20,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 SKILL_DIR = Path(__file__).resolve().parent.parent
 
-CONFIG_KEYS = ("ACADEMIC_EMAIL", "CORE_API_KEY", "S2_API_KEY", "ZOTERO_DATA_DIR",
-               "ARTICLE_REPOSITORY")
+CONFIG_KEYS = ("ACADEMIC_EMAIL", "CORE_API_KEY", "S2_API_KEY", "OPENALEX_API_KEY",
+               "ZOTERO_DATA_DIR", "ARTICLE_REPOSITORY")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 
 # Exit codes shared by every command line tool.
