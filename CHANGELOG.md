@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.1 - 2026-12-19
+
+Instructions only (`SKILL.md`); no script changed except the version number.
+
+A test with OpenCode's free model, where it could not ask questions, found two
+ways it stepped around the skill. Given a mistyped DOI, it found the DOI that
+differs by one character and downloaded that article without asking. With no
+email address set, it downloaded the PDF with `curl` and stored it with
+`ingest_pdf.py`.
+
+- New section "Rules that always hold". (1) Articles are fetched only with the
+  skill's scripts, never another way. (2) The request is never swapped for
+  another DOI, search hit or version without the user's yes. (3) When the user's
+  answer is needed and the run cannot ask, the AI stops and reports what it needs.
+- A DOI that Crossref and Unpaywall both report as `404` is called not registered
+  (likely mistyped), not "try again later"; a near match is only shown, never
+  fetched.
+- With no email set, the AI stops until the user gives one.
+
 ## 1.1.0 - 2026-12-13
 
 Each route's terms and robots.txt were read before it was added or kept; the

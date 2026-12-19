@@ -35,6 +35,21 @@ program, and without either it is reported as `unverified`.
   in a sandbox without network, ask the user to allow network access for this
   command rather than reporting the article as unavailable.
 
+## Rules that always hold
+
+1. **Fetch only with this skill's scripts.** Never download an article any other
+   way (curl, wget, a web fetch, a browser tool, your own code), not even when a
+   script stops, fails or finds nothing. Step 4 (`ingest_pdf.py`) is only for a
+   PDF the user gives you, never for one you downloaded yourself.
+2. **Never swap the request for another without the user's yes.** Not a DOI that
+   differs by a character, not a search hit, not a different version or a related
+   paper. Show what you found (DOI, title, first authors, year, journal) and ask.
+   Do not download it before they say yes.
+3. **When you need the user and cannot ask, stop.** If a step needs their answer
+   (their email address, which paper they meant) and this run has no way to ask
+   them (a one-shot command, no reply possible), stop there and report what you
+   need from them. Do not guess, invent or work around it.
+
 ## Step 1 - Already have it?
 
 ```
@@ -70,7 +85,12 @@ uv run "SKILL_DIR/scripts/find_pdf.py" "<DOI>" --dry-run --pretty  # list links 
 
 If the command stops with exit 2 and asks for an email, ask the user for their
 email address and run `uv run "SKILL_DIR/scripts/find_pdf.py" --set-email <their email>`
-once. Never invent an address.
+once. Never invent an address. Until they give one, stop: do not fetch the
+article another way (rules 1 and 3).
+
+If Crossref and Unpaywall both report `HTTP 404 Not Found` for the DOI, the DOI
+is not registered, most likely mistyped: say so (not "try again later"). You may
+look up a near match, but only to show it to the user and ask (rule 2).
 
 Read the JSON and report, in plain words:
 
