@@ -307,10 +307,10 @@ in `~/ArticleLibrary`; delete those too only if you no longer want them.
 | | Claude Code | Codex | OpenCode |
 |---|---|---|---|
 | Windows 11 | 1.0.0 only: installer + lookup script passed (no agent run) | 1.0.0 only: installer + lookup script passed (no agent run) | not run yet |
-| Linux (Docker) | passed (1.1.0, Debian 12) | passed (1.1.0, Debian 12) | passed (1.1.1, Ubuntu 24.04, free model) |
+| Linux (Docker) | passed (1.1.0, Debian 12) | passed (1.1.0, Debian 12) | passed (1.1.1 pre-release wording, Ubuntu 24.04, free model) |
 | macOS | untested | untested | untested |
 
-Linux was run on version 1.1.0 (2026-12-11, final code) with Claude Code and Codex, and on 1.1.1 (2026-12-20) with
+Linux was run on version 1.1.0 (2026-12-11, final code) with Claude Code and Codex, and on the 1.1.1 instructions before the release review's wording fixes (2026-12-20) with
 OpenCode and its free model deepseek-v4.1-flash-free, with no sign-in. The Windows row is from version 1.0.0
 (2026-12-10); Windows has not been re-run for 1.1.0.
 Details, versions and dates: [tests/matrix/results.md](tests/matrix/results.md).
@@ -343,6 +343,6 @@ This software is licensed under the [GNU Affero General Public License v3.0](LIC
 
 **How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
 
-> Feldman, G. (2026). *article-finder: legal open-access article retrieval for AI coding agents* (Version 1.1.0) [Computer software]. https://github.com/giladfeldman/article-finder
+> Feldman, G. (2026). *article-finder: legal open-access article retrieval for AI coding agents* (Version 1.1.1) [Computer software]. https://github.com/giladfeldman/article-finder
 
 <!-- license-citation:end -->

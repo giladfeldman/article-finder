@@ -14,10 +14,16 @@ email address set, it downloaded the PDF with `curl` and stored it with
   skill's scripts, never another way. (2) The request is never swapped for
   another DOI, search hit or version without the user's yes. (3) When the user's
   answer is needed and the run cannot ask, the AI stops and reports what it needs.
-- A DOI that Crossref and Unpaywall both report as `404` is called not registered
-  (likely mistyped), not "try again later"; a near match is only shown, never
-  fetched.
-- With no email set, the AI stops until the user gives one.
+- A DOI that all three DOI agencies the skill asks (Crossref, DataCite, JaLC)
+  report as `404` is called likely mistyped, not "try again
+  later"; a near match is only shown, never fetched. (Crossref and Unpaywall
+  alone are not enough: both answer `404` for valid arXiv, Zenodo and OSF DOIs.)
+- A file the script returns for the requested DOI, including another version of
+  it, is not a swap: it is kept and reported.
+- With no email set, the AI stops until the user gives one, and uses only an
+  address the user gives, never one from git settings or the environment.
+- Tests: the hygiene scan now skips every folder `.gitignore` excludes (it read a
+  local, never-shipped folder as shipped), and a new test keeps the two lists in step.
 
 ## 1.1.0 - 2026-12-13
 

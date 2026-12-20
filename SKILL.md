@@ -40,11 +40,14 @@ program, and without either it is reported as `unverified`.
 1. **Fetch only with this skill's scripts.** Never download an article any other
    way (curl, wget, a web fetch, a browser tool, your own code), not even when a
    script stops, fails or finds nothing. Step 4 (`ingest_pdf.py`) is only for a
-   PDF the user gives you, never for one you downloaded yourself.
+   PDF the user saved or named themselves, never for one you downloaded or found
+   on disk on your own.
 2. **Never swap the request for another without the user's yes.** Not a DOI that
    differs by a character, not a search hit, not a different version or a related
    paper. Show what you found (DOI, title, first authors, year, journal) and ask.
-   Do not download it before they say yes.
+   Do not download it before they say yes. This is about what *you* choose to
+   fetch: a file `find_pdf.py` returns for the DOI it was given (any `version`,
+   e.g. the preprint) is not a swap. Keep it and report it as Step 3 says.
 3. **When you need the user and cannot ask, stop.** If a step needs their answer
    (their email address, which paper they meant) and this run has no way to ask
    them (a one-shot command, no reply possible), stop there and report what you
@@ -85,12 +88,16 @@ uv run "SKILL_DIR/scripts/find_pdf.py" "<DOI>" --dry-run --pretty  # list links 
 
 If the command stops with exit 2 and asks for an email, ask the user for their
 email address and run `uv run "SKILL_DIR/scripts/find_pdf.py" --set-email <their email>`
-once. Never invent an address. Until they give one, stop: do not fetch the
-article another way (rules 1 and 3).
+once. Use only an address the user gives you for this: never invent one or take
+it from git settings, the environment or other files. Until they give one, stop:
+do not fetch the article another way (rules 1 and 3).
 
-If Crossref and Unpaywall both report `HTTP 404 Not Found` for the DOI, the DOI
-is not registered, most likely mistyped: say so (not "try again later"). You may
-look up a near match, but only to show it to the user and ask (rule 2).
+If the `crossref`, `datacite` and `jalc` sources all report `HTTP 404` in
+`sources`, none of the three main DOI agencies knows the DOI: it is most likely
+mistyped (or, rarely, registered with a smaller agency). Say so, even if the
+status is `incomplete`, instead of "try again later". If any of
+the three knows the DOI, it is registered: do not call it mistyped. You may look
+up a near match, but only to show it to the user and ask (rule 2).
 
 Read the JSON and report, in plain words:
 

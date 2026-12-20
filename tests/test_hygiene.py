@@ -38,9 +38,10 @@ DENY = [
     (r"except\b[^\n]*:\s*(#[^\n]*)?\n\s*pass\b|except\b[^\n]*:\s*pass\b", "silently swallowed exception"),
 ]
 # Local, gitignored entries that never ship (the installers copy named files only).
-# TODO.md is the maintainer's local issue list; it is in .gitignore.
+# TODO.md is the maintainer's local issue list and communications/ the maintainer's local inbox;
+# both are in .gitignore. test_every_plain_gitignore_entry_is_skipped keeps this set in step with it.
 SKIP_DIRS = {".git", "_export", "tmp", ".venv", "__pycache__", ".pytest_cache", ".claude", ".ruff_cache",
-             "TODO.md"}
+             "TODO.md", "communications", ".env"}
 TEXT_SUFFIXES = {".py", ".md", ".sh", ".ps1", ".toml", ".cff", ".txt", ".cfg", ".json", ".yml",
                  ".yaml", ".env", ""}
 
@@ -98,3 +99,15 @@ def test_only_allow_listed_top_level_entries_ship():
                ".gitignore", ".gitattributes", "uv.lock"}
     present = {p.name for p in ROOT.iterdir() if p.name not in SKIP_DIRS}
     assert present <= allowed, present - allowed
+
+
+def test_every_plain_gitignore_entry_is_skipped():
+    # A gitignored local folder (e.g. a maintainer's inbox) never ships, but if SKIP_DIRS lacks it
+    # the scans above read it as shipped and go red on a clean release. Keep the two lists in step.
+    entries = set()
+    for line in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines():
+        name = line.strip().strip("/")
+        if name and not name.startswith("#") and not any(c in name for c in "*?[!/"):
+            entries.add(name)
+    assert entries, "no plain entries read from .gitignore"
+    assert entries <= SKIP_DIRS, entries - SKIP_DIRS
