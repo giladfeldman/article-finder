@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.2 - 2026-12-22
+
+- Fixed: a supplement could be stored as the article. For
+  10.1097/ACM.0000000000001033 Unpaywall links to the article's supplementary
+  tables; they print the article's title, so 1.1.1 reported them as `found`. A PDF
+  whose first page opens with a common heading of supplementary material, a
+  correction or retraction notice, or a peer review file, or that comes from an
+  address that serves only supplements, is now `companion_file`: held in
+  `quarantine/`, and the search goes on. `ingest_pdf.py` refuses it unless
+  `--accept-mismatch` is given, and a copy in Zotero is skipped. Unusual headings
+  can still get through.
+- Doubtful cases are `found_unverified`: such a heading behind a cover sheet, a
+  long notice, or a notice when the article's title is not known.
+- New: `cache_check.py --recheck` lists files stored by earlier versions that open
+  this way. It changes nothing.
+- Measured: 13 references of a healthcare review, of which 4 have a legal copy
+  listed in OpenAlex. 1.1.1 fetched 2 of the 4; the other 2 sites refuse scripts
+  (HTTP 403), so the tool hands over their links for the browser.
+
 ## 1.1.1 - 2026-12-19
 
 Instructions only (`SKILL.md`); no script changed except the version number.

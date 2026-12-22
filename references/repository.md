@@ -58,6 +58,14 @@ every item succeeded.
 `ok` (the DOI is printed on page 1; or only on page 2, while page 1 prints no DOI and
 the known title also matches; or 85% of the title's words appear and page 1 prints no
 other DOI),
+`companion_file` (page 1 opens as a document about the article, whatever DOI or title
+it prints: "Supplementary Materials for", "Correction to:", "Peer Review File";
+or the address serves only supplementary files; quarantined, and refused by
+`ingest_pdf.py` unless `--accept-mismatch` is given. Not applied when the requested
+title, if known, itself starts that way, to Peer Community In review DOIs, or to a
+notice with the article behind it in the same PDF. Such a heading on page 2 behind a
+cover sheet, a notice of over 3 pages with no article behind it, and a notice that
+prints the DOI when the title is not known give `unverified`),
 `wrong_article` (page 1 prints other DOIs and neither matches; quarantined),
 `truncated` (no PDF end marker; quarantined), `unreadable` (the text extractor
 failed; stored, labelled, status `found_unverified`, `version: "unknown"`, never

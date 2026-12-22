@@ -20,7 +20,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 SKILL_DIR = Path(__file__).resolve().parent.parent
 
 CONFIG_KEYS = ("ACADEMIC_EMAIL", "CORE_API_KEY", "S2_API_KEY", "OPENALEX_API_KEY",

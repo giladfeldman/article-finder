@@ -262,8 +262,9 @@ class Finder:
         else:
             res.status, res.exit_code = "not_found", EXIT_NOT_FOUND
         if res.quarantined:
-            res.notes.append(f"{len(res.quarantined)} PDF(s) were a different article "
-                             "and were held in quarantine, not stored")
+            res.notes.append(f"{len(res.quarantined)} PDF(s) were not the article "
+                             "requested and were held in quarantine, not stored: "
+                             + "; ".join(q["reason"] for q in res.quarantined))
         # Links that refused this script (bot checks, 403s) often open fine in
         # the user's own browser; hand them over instead of hiding them.
         # Links on sites whose terms do not allow scripts were never fetched: they are
@@ -458,8 +459,9 @@ class Finder:
                 outcomes.append(att)
                 continue
             ident = af_identity.check_identity(data, ctx.doi,
-                                               ctx.meta.get("title") or ctx.meta.get("fallback_title"))
-            if ident.verdict in (af_identity.WRONG, af_identity.TRUNCATED):
+                                               ctx.meta.get("title") or ctx.meta.get("fallback_title"),
+                                               urls=(cand.url, final))
+            if ident.verdict in (af_identity.WRONG, af_identity.COMPANION, af_identity.TRUNCATED):
                 att.outcome = ident.verdict
                 att.reason = ident.detail
                 held = self._holding_repo(opts).quarantine(ctx.doi, data, {

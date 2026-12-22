@@ -93,7 +93,10 @@ your own browser), or a service that did not answer (try again later).
    other DOI: a comment, erratum, reply or preprint can share the title, so such a
    file is kept but reported as unverified, and so is a PDF whose text cannot be
    read. A file that turns out to be a different
-   article is kept aside in `quarantine/` and never stored as yours.
+   article, or that opens as a document about the article (its supplementary
+   material, a correction or retraction notice, a peer review file), is kept aside
+   in `quarantine/` and not stored as yours. Unusual headings can get through, so
+   look at the file. To check files stored earlier: `cache_check.py --recheck`.
 4. Reports every source it asked and what each one answered (`ok`, `not_found`,
    `blocked`, `skipped` with the reason, `skipped_upstream_failed`, `error`).
 5. If the journal version cannot be found but a preprint of the same article can,
@@ -285,7 +288,7 @@ in `~/ArticleLibrary`; delete those too only if you no longer want them.
 | `python` or `uv` is "not recognized" / "not found" | Install it (Quick start, steps 1-2), then open a **new** terminal and restart the agent. |
 | Every source reports a network error | Your agent may be blocking internet access for commands (Codex's default sandbox does). Allow network access for this command when asked, or in the agent's settings. |
 | "could not be confirmed to be the right article" | The file was saved, but its first page does not show the DOI you asked for; it may be a preprint, comment or erratum with the same title. Open it and check. |
-| A file was put in `quarantine/` | A service sent a different article. It was kept aside, not stored as yours; you can ignore or delete it. |
+| A file was put in `quarantine/` | A service sent a different article, or only the article's supplement, a correction notice or a review file. It was kept aside, not stored as yours; you can ignore or delete it. |
 | "not found" or "closed access" | No legal open copy exists online. Ask your library, use interlibrary loan, or email the authors. If you get the PDF elsewhere, ask the agent to add it to your library. |
 | "incomplete" | Some services did not answer or refused. Try again later. |
 | Links under `try_in_browser` | These sites refused the program, or their rules do not allow programs. Open the link yourself; if you save the PDF, ask the agent to add it to your library. |
@@ -343,6 +346,6 @@ This software is licensed under the [GNU Affero General Public License v3.0](LIC
 
 **How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
 
-> Feldman, G. (2026). *article-finder: legal open-access article retrieval for AI coding agents* (Version 1.1.1) [Computer software]. https://github.com/giladfeldman/article-finder
+> Feldman, G. (2026). *article-finder: legal open-access article retrieval for AI coding agents* (Version 1.1.2) [Computer software]. https://github.com/giladfeldman/article-finder
 
 <!-- license-citation:end -->

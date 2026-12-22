@@ -9,6 +9,9 @@ verdict:
 * ``ok``            the requested DOI is printed on page 1-2, or the known title is
                     and page 1 prints no other DOI
 * ``wrong_article`` page 1 prints other DOIs and neither the DOI nor the title matches
+* ``companion_file`` the file opens as a document *about* the article (supplementary
+                    tables, a correction or retraction notice, a peer review file), whatever
+                    DOI or title it prints
 * ``truncated``     the file ends before the PDF end marker (cut-off download)
 * ``unreadable``    a text extractor exists but could not read the file
 * ``unverified``    no text extractor available, no DOI or title to compare, or the
@@ -38,6 +41,7 @@ logging.getLogger("pypdf").setLevel(logging.ERROR)
 
 OK = "ok"
 WRONG = "wrong_article"
+COMPANION = "companion_file"
 TRUNCATED = "truncated"
 UNREADABLE = "unreadable"
 UNVERIFIED = "unverified"
@@ -185,14 +189,149 @@ def title_match(title: str, text: str) -> float:
     return sum(1 for w in words if w in have) / len(words)
 
 
+# A document about the article prints the article's own title, and often its DOI, so neither
+# can tell it from the article. What it calls itself in its opening lines can, and so can the
+# address it came from. (Live 2026-12-22: Unpaywall's link for 10.1097/ACM.0000000000001033
+# is the article's supplementary tables; the title matched 100% and it was stored as the
+# article.) Headings have many forms, so this catches the common ones, not every one.
+_LABEL_END = r"(?=\W*$|\s*[:.,;()\[\]\-\d]|\s+(?:for|to|of|and|from|accompanying|to accompany|[a-z]?\d+|[ivx]+)\b)"
+_SUPPLEMENT = re.compile(
+    r"^(?:(?:online|electronic|web|data|additional|statistical|technical|methodological)[- ]?(?:only )?)?"
+    r"(?:suppl(?:ement(?:s|al|ary)?)?\.?|supporting)[ -]+(?:online |digital |electronic )?"
+    r"(?:content|contents|materials?|information|data|files?|tables?|figures?|appendix|"
+    r"appendices|methods?|results?|text|notes?|documents?|analys[ei]s)" + _LABEL_END +
+    r"|^(?:online|electronic|web|data|esm)[- ](?:only |data )?(?:supplements?|appendix|appendices)"
+    + _LABEL_END +
+    r"|^supplements? to\b|^online resource \d|^e-?(?:appendix|tables?|figures?|methods?)\b[ .:]*\d*\W*$"
+    r"|^(?:multimedia |methods? )?appendix(?: [a-z0-9]{1,2})?(?:\W*$|:| (?:of|to|for)\b)"
+    r"|^S\d+ (?:appendix|tables?|figures?|fig|text|files?|data|methods?)\b"
+    r"|^(?:tables?|figures?|fig\.?|text|appendix|notes?|methods?) S\d+\b", re.IGNORECASE)
+_NOTICE = re.compile(
+    r"^(?:(?:author|publisher|editorial)(?:'s)? )?"
+    r"(?:correction|corrections|corrigendum|corrigenda|erratum|errata|addendum|retraction|"
+    r"retraction note|retraction notice|(?:notice|statement) of (?:retraction|correction|concern)|"
+    r"(?:notice of )?retraction and replacement|expression of concern|department of error|"
+    r"corrections? and clarifications?)"
+    r"(?: (?:to|for|of)\b.*|\s*[:.].*|)$", re.IGNORECASE)
+_REVIEW = re.compile(
+    r"^(?:transparent |open )?(?:peer[ -])?review(?: process)? (?:file|files|history)\W*$"
+    r"|^(?:transparent |open )?peer[ -]review (?:reports?|information)\W*$"
+    r"|^(?:reviewer|referee)s?(?:'s?)? comments(?: (?:to|for) (?:the )?authors?)?\W*$"
+    r"|^(?:reviewer|referee) #?\d+ ?\((?:remarks|comments) (?:to|for) (?:the )?authors?\)\W*$"
+    r"|^(?:author )?responses? to (?:the )?(?:reviewer|referee)s?(?:'s?)?(?: #?\d+)?(?: comments)?\W*$"
+    r"|^(?:nature (?:research|portfolio) ?)?(?:\| ?)?reporting summary$", re.IGNORECASE)
+NOTICE_KIND = "a correction or retraction notice"
+REVIEW_KIND = "a peer review or reporting file"
+SUPPLEMENT_KIND = "supplementary material"
+_COMPANION_KINDS = ((SUPPLEMENT_KIND, _SUPPLEMENT), (NOTICE_KIND, _NOTICE), (REVIEW_KIND, _REVIEW))
+# Peer Community In registers its published reviews and recommendations as DOIs.
+_REVIEW_DOI = re.compile(r"^10\.24072/pci\.", re.IGNORECASE)
+# An article's own page 1 often points to its supplement: "Supplementary material [for this
+# article] is available at ...". There the label is the subject of a sentence, not a heading.
+# Matched right after the label, so the next line (a title, a data statement) cannot
+# excuse it; in lower case, so a title that starts with "Is" cannot either.
+_POINTER = re.compile(
+    r"^\W*(?:(?:for|to|of|from) (?:this|the) (?:\w+ )?(?:article|paper|study|manuscript|work)\W+"
+    r"|and [\w ]{1,25}? )?(?:(?-i:is|are|can be|may be|has been|have been|accompanies|IS|ARE)|available)\b",
+    re.IGNORECASE)
+_LINK = re.compile(r"\bhttps?:|\bwww\.", re.IGNORECASE)
+_BODY = re.compile(r"^\W*(?:\d\W*)?(?:abstract|summary|introduction)\b", re.IGNORECASE)
+_OPENING_LINES = 4
+_NOTICE_MAX_PAGES = 3
+_COVER_SHEET_WORDS = 250
+# Addresses that serve only supplementary files, never the article.
+_SUPPLEMENT_URL = re.compile(
+    r"^https?://[^/]*\blinks\.lww\.com/|_MOESM\d+_ESM\.|/mmc\d+\.pdf|/suppl_file/|"
+    r"/doi/suppl/|[/.]DC\d+(?:[/.]|$)|\.sapp\.pdf", re.IGNORECASE)
+
+
+def supplement_url(url: str) -> bool:
+    return _SUPPLEMENT_URL.search(url or "") is not None
+
+
+def companion_kind(page: str, title: str | None = None) -> tuple[str, str] | None:
+    """(kind, line) when the page opens as a document about the article, else None.
+
+    Only the first few printed lines count. Not evidence: a kind the requested title itself
+    opens with (the reader may have asked for the correction or the supplement), and a line
+    that is part of the title (a long title wraps: "The quality of" / "peer review reports")."""
+    # A journal banner can run into the heading: "PSYCHOLOGICAL SCIENCECorrigendum".
+    page = re.sub(r"(?<=[A-Z]{4})(?=[A-Z][a-z]{3})", "\n", page.replace("\u2019", "'"))
+    lines = [re.sub(r"^\W+", "", " ".join(line.split())) for line in page.splitlines()]
+    lines = [line for line in lines if len(_words(line)) >= 1 and not line.isdigit()]
+    wanted = " ".join((title or "").split()).replace("\u2019", "'")
+    title_words = f" {' '.join(_words(wanted))} "
+    for i, line in enumerate(lines[:_OPENING_LINES]):
+        if line[:1].islower() and not re.match(r"e-?(?:App|Tab|Fig|Met)", line):
+            continue   # the rest of a wrapped line
+        if f" {' '.join(_words(line))} " in title_words:
+            continue
+        for kind, pattern in _COMPANION_KINDS:
+            found = pattern.match(line)
+            if not found or pattern.match(wanted):
+                continue
+            if kind == SUPPLEMENT_KIND and (
+                    _LINK.search(line) or _POINTER.match(" ".join(lines[i:i + 2])[found.end():])):
+                continue
+            return kind, line[:100]
+    return None
+
+
+def _article_follows(data: bytes, extractor: str) -> bool | None:
+    """Some publishers put the one-page correction in front of the article's own PDF.
+    False: only a notice. True: later pages hold an article. None: too long for a plain
+    notice, but nothing shows an article."""
+    try:
+        pages = extract_pages(data, _NOTICE_MAX_PAGES + 1, extractor)
+    except Exception:  # noqa: BLE001 - unreadable later pages: judge by page 1 alone
+        return False
+    if sum(1 for page in pages if page.strip()) <= _NOTICE_MAX_PAGES:
+        return False
+    later = [line for page in pages[1:] for line in page.splitlines()]
+    return True if any(_BODY.match(line) for line in later) else None
+
+
+def _companion(data: bytes, pages: list[str], doi: str, title: str | None,
+               extractor: str, printed: list[str]) -> Identity | None:
+    """The verdict when the file is, or may be, a document about the article; else None."""
+    first = normalize_text(pages[0] if pages else "")
+    found = companion_kind(first, title)
+    if not found:
+        # A repository cover sheet hides the document's own first page on page 2.
+        second = normalize_text(pages[1]) if len(pages) > 1 else ""
+        behind = companion_kind(second, title) if len(_words(first)) < _COVER_SHEET_WORDS else None
+        if behind:
+            return Identity(UNVERIFIED, "heading", f"page 2 opens with \"{behind[1]}\": it may be "
+                            f"{behind[0]}, not the article", printed)
+        return None
+    kind, line = found
+    if kind == REVIEW_KIND and _REVIEW_DOI.match(doi):
+        return None   # the review was asked for
+    if kind == NOTICE_KIND:
+        follows = _article_follows(data, extractor)
+        if follows:
+            return None
+        if follows is None or (not title and _prints_doi(first, doi)):
+            # Without a title there is no telling whether the notice itself was wanted.
+            return Identity(UNVERIFIED, "heading", f"page 1 opens with \"{line}\": it may be "
+                            f"{kind}, not the article", printed)
+    return Identity(COMPANION, "heading",
+                    f"not the article but {kind}: page 1 opens with \"{line}\"", printed)
+
+
 def is_truncated(data: bytes) -> bool:
     return b"%%EOF" not in data[-2048:]
 
 
 def check_identity(data: bytes, doi: str, title: str | None = None,
-                   extractor: str | None = "auto") -> Identity:
+                   extractor: str | None = "auto", urls: tuple[str, ...] = ()) -> Identity:
+    """``urls``: the address the file came from (and was redirected to), when known."""
     if is_truncated(data):
         return Identity(TRUNCATED, "structure", "file ends before the PDF end marker (%%EOF)")
+    from_supplement = next((u for u in urls if supplement_url(u)), None)
+    if from_supplement and not _SUPPLEMENT.match(" ".join((title or "").split())):
+        return Identity(COMPANION, "address", f"not the article but {SUPPLEMENT_KIND}: "
+                        f"{from_supplement} serves supplementary files only")
     if extractor == "auto":
         extractor = extractor_name()
     if extractor is None:
@@ -208,6 +347,9 @@ def check_identity(data: bytes, doi: str, title: str | None = None,
     if not text.strip():
         return Identity(UNVERIFIED, extractor, "no extractable text on pages 1-2 (scanned?)")
     printed = dois_in_text(first)
+    companion = _companion(data, pages, doi, title, extractor, printed)
+    if companion:
+        return companion
     if _prints_doi(first, doi):
         return Identity(OK, "doi", f"page 1 prints {doi}", printed)
     base = unversioned_doi(doi)

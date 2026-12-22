@@ -1,6 +1,6 @@
 [project]
 name = "article-finder"
-version = "1.1.1"
+version = "1.1.2"
 description = "Agent skill: find legal open-access PDFs of academic articles by DOI, verify them, keep a local repository."
 readme = "README.md"
 requires-python = ">=3.10"

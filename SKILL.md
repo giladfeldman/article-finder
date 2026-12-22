@@ -115,7 +115,9 @@ this script (often a bot check), or its terms do not allow scripts (sources with
 save the PDF, add it with Step 4. Never try to get past the site's check.
 
 Always check `quarantined`: a non-empty list means a source served a
-**different article** (or a cut-off file). Name the requested DOI and the
+**different article**, a cut-off file, or only a document about the article: its
+supplementary material, a correction or retraction notice, a peer review file
+(verdict `companion_file`). Name the requested DOI, the `reason` and any
 `printed_dois`; the file is kept in the repository's `quarantine/` folder and was
 not stored as this article. Never move it into the repository by hand.
 
@@ -136,8 +138,13 @@ uv run "SKILL_DIR/scripts/ingest_pdf.py" "<file.pdf>" --doi "<DOI>"
 ```
 
 It copies the file into the repository after checking that it is a PDF and that
-its first page does not print a different DOI. It never overwrites a different
+its first page does not print a different DOI or open as a supplement, a
+correction notice or a review file. Use `--accept-mismatch` only when the user,
+told what the file is, says to store it anyway. It never overwrites a different
 file already stored under that DOI.
+
+`cache_check.py --recheck` lists files stored earlier that open as such a
+document. It changes nothing: show the list to the user.
 
 ## Notes
 

@@ -49,6 +49,9 @@ def ingest(pdf: Path, raw_doi: str, repo: af_repo.Repository, *, dry_run: bool,
         return {**out, "status": "refused", "exit_code": EXIT_NOT_FOUND,
                 "reason": f"looks like a different article ({ident.detail}); "
                           "use --accept-mismatch if you are sure"}
+    if ident.verdict == af_identity.COMPANION and not accept_mismatch:
+        return {**out, "status": "refused", "exit_code": EXIT_NOT_FOUND,
+                "reason": f"{ident.detail}; use --accept-mismatch if this is the document you want"}
     if ident.verdict == af_identity.TRUNCATED:
         return {**out, "status": "refused", "exit_code": EXIT_NOT_FOUND, "reason": ident.detail}
     status, info = repo.lookup(doi)
@@ -64,7 +67,8 @@ def ingest(pdf: Path, raw_doi: str, repo: af_repo.Repository, *, dry_run: bool,
                 "reason": f"a different file is already held for {doi} at {held}; not overwritten"}
     if dry_run:
         return {**out, "status": "would_store", "exit_code": EXIT_FOUND}
-    verdict = ident.verdict if ident.verdict != af_identity.WRONG else "wrong_article_accepted"
+    verdict = {af_identity.WRONG: "wrong_article_accepted",
+               af_identity.COMPANION: "companion_file_accepted"}.get(ident.verdict, ident.verdict)
     dest = repo.add(doi, data, {"source": "local_file", "source_url": "", "final_url": "",
                                 "title": "", "identity": verdict,
                                 "identity_detail": ident.detail})
@@ -82,7 +86,8 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--batch", help="TSV of '<pdf path>\\t<doi>' lines, or '-'")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--accept-mismatch", action="store_true",
-                   help="store even if page 1 prints a different DOI")
+                   help="store even if page 1 prints a different DOI, or opens as a "
+                        "supplement, a correction notice or a review file")
     args = p.parse_args(argv)
 
     pairs: list[tuple[Path, str]] = []

@@ -9,6 +9,8 @@
     cache_check.py 10.1371/journal.pmed.0020124
     cache_check.py --batch dois.txt       ('-' reads stdin)
     cache_check.py --stats
+    cache_check.py --recheck              (list stored files that are only a supplement,
+                                          a correction notice or a review file)
     cache_check.py --init                 (create the repository folder)
 
 A Zotero copy gets the same identity check as find_pdf.py: a different article
@@ -111,6 +113,29 @@ def stats(repo: af_repo.Repository) -> dict:
             "total_size_mb": round(size / 1048576, 1), "quarantined": len(held)}
 
 
+def recheck(repo: af_repo.Repository) -> dict:
+    """Stored files that open as a document about the article. Read-only: versions before
+    1.1.2 could store one as the article, and a cache hit would go on returning it."""
+    suspect, not_checked = [], 0
+    for doi in sorted(repo.index):
+        status, info = repo.lookup(doi)
+        path = Path(info.get("path") or "")
+        if status != "hit" or path.suffix.lower() != ".pdf":
+            not_checked += 1
+            continue
+        entry = repo.index[doi]
+        urls = tuple(str(entry.get(k) or "") for k in ("source_url", "final_url"))
+        try:
+            ident = af_identity.check_identity(path.read_bytes(), doi, info["title"] or None, urls=urls)
+        except OSError:
+            not_checked += 1
+            continue
+        if ident.verdict == af_identity.COMPANION or ident.method == "heading":
+            suspect.append({"doi": doi, "path": str(path), "verdict": ident.verdict,
+                            "detail": ident.detail})
+    return {"checked": len(repo.index) - not_checked, "not_checked": not_checked, "suspect": suspect}
+
+
 def main(argv: list[str] | None = None) -> int:
     return af_config.run_main(_main, argv)
 
@@ -120,6 +145,9 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("identifier", nargs="?", help="DOI or DOI URL")
     p.add_argument("--batch", help="file with one DOI per line, or '-' for stdin")
     p.add_argument("--stats", action="store_true", help="repository statistics")
+    p.add_argument("--recheck", action="store_true",
+                   help="list stored files that are a supplement, a correction notice or a "
+                        "review file, not the article (changes nothing)")
     p.add_argument("--init", action="store_true", help="create the repository folder")
     p.add_argument("--no-zotero", action="store_true", help="do not look in Zotero")
     args = p.parse_args(argv)
@@ -148,11 +176,12 @@ def _main(argv: list[str] | None = None) -> int:
         af_config.note(f"the repository at {root.path} is empty; a miss here does not mean "
                        "the article is stored nowhere (check ARTICLE_REPOSITORY)")
 
-    if args.stats:
+    if args.stats or args.recheck:
         if repo.state == af_repo.STATE_CORRUPT:
             print(json.dumps({"status": "error", "repository": repo_info}, ensure_ascii=False))
             return EXIT_ERROR
-        print(json.dumps({"status": "ok", "repository": repo_info, **stats(repo)},
+        print(json.dumps({"status": "ok", "repository": repo_info,
+                          **(recheck(repo) if args.recheck else stats(repo))},
                          ensure_ascii=False, indent=2))
         return EXIT_FOUND if repo.state == af_repo.STATE_OK else EXIT_INCOMPLETE
 

@@ -178,13 +178,17 @@ def choose_copy(paths: list[Path | Unresolved], doi: str) -> ZoteroCopy:
             out.rejected.append(f"{path.name}: could not be read ({type(exc).__name__}: {exc})")
             continue
         ident = af_identity.check_identity(data, doi, None)
-        if ident.verdict in (af_identity.WRONG, af_identity.TRUNCATED, af_identity.UNREADABLE):
+        if ident.verdict in (af_identity.WRONG, af_identity.COMPANION, af_identity.TRUNCATED,
+                             af_identity.UNREADABLE):
             # A file the extractor cannot read is not a copy to hand over (it ranks below
             # an unverified one and ends no search); like a cut-off file it leaves the
             # answer open, so the search goes on and is reported incomplete if nothing else
             # turns up.
-            out.failed = out.failed or ident.verdict != af_identity.WRONG
-            what = {af_identity.WRONG: "different article", af_identity.TRUNCATED: "truncated",
+            out.failed = out.failed or ident.verdict not in (af_identity.WRONG,
+                                                             af_identity.COMPANION)
+            what = {af_identity.WRONG: "different article",
+                    af_identity.COMPANION: "not the article itself",
+                    af_identity.TRUNCATED: "truncated",
                     af_identity.UNREADABLE: "could not be read"}[ident.verdict]
             out.rejected.append(f"{path.name}: {what} ({ident.detail})")
             continue
