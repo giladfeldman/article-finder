@@ -194,32 +194,41 @@ def title_match(title: str, text: str) -> float:
 # address it came from. (Live 2026-12-22: Unpaywall's link for 10.1097/ACM.0000000000001033
 # is the article's supplementary tables; the title matched 100% and it was stored as the
 # article.) Headings have many forms, so this catches the common ones, not every one.
-_LABEL_END = r"(?=\W*$|\s*[:.,;()\[\]\-\d]|\s+(?:for|to|of|and|from|accompanying|to accompany|[a-z]?\d+|[ivx]+)\b)"
+_LABEL_END = (r"(?=\W*$|\s*(?:[:.,;()\[\]\d&]|-(?![A-Za-z]))|\s+(?:for|to|of|and|from|"
+              r"accompanying|to accompany|[a-z]?\d+|[ivx]+)\b)")
 _SUPPLEMENT = re.compile(
-    r"^(?:(?:online|electronic|web|data|additional|statistical|technical|methodological)[- ]?(?:only )?)?"
+    r"^(?:(?:online|electronic|web|web-based|data|additional|statistical|technical|methodological)"
+    r"[- ]?(?:only )?)?"
     r"(?:suppl(?:ement(?:s|al|ary)?)?\.?|supporting)[ -]+(?:online |digital |electronic )?"
-    r"(?:content|contents|materials?|information|data|files?|tables?|figures?|appendix|"
-    r"appendices|methods?|results?|text|notes?|documents?|analys[ei]s)" + _LABEL_END +
+    r"(?:information appendix|content|contents|materials?|information|data|files?|tables?|figures?|"
+    r"figs?\.?|appendix|appendices|methods?|results?|text|notes?|documents?|analys[ei]s)" + _LABEL_END +
     r"|^(?:online|electronic|web|data|esm)[- ](?:only |data )?(?:supplements?|appendix|appendices)"
     + _LABEL_END +
-    r"|^supplements? to\b|^online resource \d|^e-?(?:appendix|tables?|figures?|methods?)\b[ .:]*\d*\W*$"
+    r"|^supplements? to\b|^supplement \d+\W*$|^online resource \d"
+    r"|^e-?(?:appendix|tables?|figures?|methods?)\b(?:[ .:]*\W*$|[ .:]*\d)"
     r"|^(?:multimedia |methods? )?appendix(?: [a-z0-9]{1,2})?(?:\W*$|:| (?:of|to|for)\b)"
     r"|^S\d+ (?:appendix|tables?|figures?|fig|text|files?|data|methods?)\b"
     r"|^(?:tables?|figures?|fig\.?|text|appendix|notes?|methods?) S\d+\b", re.IGNORECASE)
+# "Correction for multiple testing" is a title; "Correction for Smith et al." is a notice.
 _NOTICE = re.compile(
-    r"^(?:(?:author|publisher|editorial)(?:'s)? )?"
-    r"(?:correction|corrections|corrigendum|corrigenda|erratum|errata|addendum|retraction|"
-    r"retraction note|retraction notice|(?:notice|statement) of (?:retraction|correction|concern)|"
+    r"^(?:(?:author|publisher|editorial)(?:'s)? )?(?:"
+    r"(?:corrections?|corrigendum|corrigenda|erratum|errata|addendum|retraction|withdrawal|"
+    r"(?:correction|retraction|withdrawal) (?:note|notice|statement)|"
+    r"(?:notice|statement) of (?:retraction|correction|concern|withdrawal)|"
     r"(?:notice of )?retraction and replacement|expression of concern|department of error|"
     r"corrections? and clarifications?)"
-    r"(?: (?:to|for|of)\b.*|\s*[:.].*|)$", re.IGNORECASE)
+    r"(?:\W*$|\s*[:.]| to\b| (?:for|of)\s*(?:[:\"'\u201c\u2018(\[]|\S+(?:,? \S+){0,3} et al\b))"
+    r"|(?:corrigendum|erratum|expression of concern) (?:for|of)\b)"
+    r"|.* - (?:corrigendum|erratum|addendum|retraction|correction)$", re.IGNORECASE)
+_NATURE_SUMMARY = re.compile(r"^(?:nature (?:research|portfolio) ?)?(?:\| ?)?reporting summary\W*$",
+                             re.IGNORECASE)
 _REVIEW = re.compile(
     r"^(?:transparent |open )?(?:peer[ -])?review(?: process)? (?:file|files|history)\W*$"
     r"|^(?:transparent |open )?peer[ -]review (?:reports?|information)\W*$"
-    r"|^(?:reviewer|referee)s?(?:'s?)? comments(?: (?:to|for) (?:the )?authors?)?\W*$"
+    r"|^(?:reviewer|referee)s?(?:'s?)? (?:comments|reports?)(?: (?:to|for) (?:the )?authors?)?\W*$"
     r"|^(?:reviewer|referee) #?\d+ ?\((?:remarks|comments) (?:to|for) (?:the )?authors?\)\W*$"
     r"|^(?:author )?responses? to (?:the )?(?:reviewer|referee)s?(?:'s?)?(?: #?\d+)?(?: comments)?\W*$"
-    r"|^(?:nature (?:research|portfolio) ?)?(?:\| ?)?reporting summary$", re.IGNORECASE)
+    r"|^(?:decision letter|author response)\W*$|" + _NATURE_SUMMARY.pattern, re.IGNORECASE)
 NOTICE_KIND = "a correction or retraction notice"
 REVIEW_KIND = "a peer review or reporting file"
 SUPPLEMENT_KIND = "supplementary material"
@@ -229,24 +238,32 @@ _REVIEW_DOI = re.compile(r"^10\.24072/pci\.", re.IGNORECASE)
 # An article's own page 1 often points to its supplement: "Supplementary material [for this
 # article] is available at ...". There the label is the subject of a sentence, not a heading.
 # Matched right after the label, so the next line (a title, a data statement) cannot
-# excuse it; in lower case, so a title that starts with "Is" cannot either.
+# excuse it; "is" in lower case, so a title that starts with "Is" cannot either.
 _POINTER = re.compile(
     r"^\W*(?:(?:for|to|of|from) (?:this|the) (?:\w+ )?(?:article|paper|study|manuscript|work)\W+"
-    r"|and [\w ]{1,25}? )?(?:(?-i:is|are|can be|may be|has been|have been|accompanies|IS|ARE)|available)\b",
-    re.IGNORECASE)
+    r"|and [\w ]{1,25}? )?(?:(?-i:is|are|can be|may be|has been|have been|accompanies)"
+    r"|(?:is |are )?available (?:at|from|online|on|in|as|via|through|here|for))\b", re.IGNORECASE)
 _LINK = re.compile(r"\bhttps?:|\bwww\.", re.IGNORECASE)
-_BODY = re.compile(r"^\W*(?:\d\W*)?(?:abstract|summary|introduction)\b", re.IGNORECASE)
+_BODY = re.compile(r"^\W*(?:\d\W*)?(?:abstract|summary|introduction)\W*$|^\W*abstract\s*[:.-]",
+                   re.IGNORECASE)
+# Lines a publisher prints above the heading.
+_MASTHEAD = re.compile(r"^contents lists? available|^journal homepage|^www\.|^https?:|\bdoi\b|"
+                       r"\b(?:19|20)\d\d\b.*\d", re.IGNORECASE)
 _OPENING_LINES = 4
 _NOTICE_MAX_PAGES = 3
-_COVER_SHEET_WORDS = 250
+_COVER_SHEET_WORDS = 400
 # Addresses that serve only supplementary files, never the article.
 _SUPPLEMENT_URL = re.compile(
     r"^https?://[^/]*\blinks\.lww\.com/|_MOESM\d+_ESM\.|/mmc\d+\.pdf|/suppl_file/|"
-    r"/doi/suppl/|[/.]DC\d+(?:[/.]|$)|\.sapp\.pdf", re.IGNORECASE)
+    r"/doi/suppl/|^https?://[^/]+/.*[/.]DC\d+(?:[/.]|$)|\.sapp\.pdf", re.IGNORECASE)
 
 
 def supplement_url(url: str) -> bool:
     return _SUPPLEMENT_URL.search(url or "") is not None
+
+
+def _companion_label(line: str) -> bool:
+    return any(pattern.match(line) for _, pattern in _COMPANION_KINDS)
 
 
 def companion_kind(page: str, title: str | None = None) -> tuple[str, str] | None:
@@ -261,11 +278,19 @@ def companion_kind(page: str, title: str | None = None) -> tuple[str, str] | Non
     lines = [line for line in lines if len(_words(line)) >= 1 and not line.isdigit()]
     wanted = " ".join((title or "").split()).replace("\u2019", "'")
     title_words = f" {' '.join(_words(wanted))} "
+
+    def in_title(*parts: str) -> bool:
+        return f" {' '.join(_words(' '.join(parts)))} " in title_words
+
+    lines = [line for line in lines if _companion_label(line) or not _MASTHEAD.search(line)]
     for i, line in enumerate(lines[:_OPENING_LINES]):
-        if line[:1].islower() and not re.match(r"e-?(?:App|Tab|Fig|Met)", line):
+        if line[:1].islower() and not re.match(r"e-?(?:App|Tab|Fig|Met)", line) \
+                and not _NATURE_SUMMARY.match(line):
             continue   # the rest of a wrapped line
-        if f" {' '.join(_words(line))} " in title_words:
-            continue
+        if in_title(line) and (_words(line) == _words(wanted)
+                               or (i and in_title(lines[i - 1], line))
+                               or (i + 1 < len(lines) and in_title(line, lines[i + 1]))):
+            continue   # the title itself, or a piece of it
         for kind, pattern in _COMPANION_KINDS:
             found = pattern.match(line)
             if not found or pattern.match(wanted):
@@ -279,16 +304,15 @@ def companion_kind(page: str, title: str | None = None) -> tuple[str, str] | Non
 
 def _article_follows(data: bytes, extractor: str) -> bool | None:
     """Some publishers put the one-page correction in front of the article's own PDF.
-    False: only a notice. True: later pages hold an article. None: too long for a plain
-    notice, but nothing shows an article."""
+    False: a short file with only a notice. True: a longer one with an article behind it.
+    None: the length and the later pages disagree, so nobody can say from here."""
     try:
         pages = extract_pages(data, _NOTICE_MAX_PAGES + 1, extractor)
     except Exception:  # noqa: BLE001 - unreadable later pages: judge by page 1 alone
         return False
-    if sum(1 for page in pages if page.strip()) <= _NOTICE_MAX_PAGES:
-        return False
-    later = [line for page in pages[1:] for line in page.splitlines()]
-    return True if any(_BODY.match(line) for line in later) else None
+    article = any(_BODY.match(line) for page in pages[1:] for line in page.splitlines())
+    long = sum(1 for page in pages if page.strip()) > _NOTICE_MAX_PAGES
+    return article if article == long else None
 
 
 def _companion(data: bytes, pages: list[str], doi: str, title: str | None,
@@ -311,8 +335,7 @@ def _companion(data: bytes, pages: list[str], doi: str, title: str | None,
         follows = _article_follows(data, extractor)
         if follows:
             return None
-        if follows is None or (not title and _prints_doi(first, doi)):
-            # Without a title there is no telling whether the notice itself was wanted.
+        if follows is None:
             return Identity(UNVERIFIED, "heading", f"page 1 opens with \"{line}\": it may be "
                             f"{kind}, not the article", printed)
     return Identity(COMPANION, "heading",

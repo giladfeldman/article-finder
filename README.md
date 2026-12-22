@@ -96,7 +96,8 @@ your own browser), or a service that did not answer (try again later).
    article, or that opens as a document about the article (its supplementary
    material, a correction or retraction notice, a peer review file), is kept aside
    in `quarantine/` and not stored as yours. Unusual headings can get through, so
-   look at the file. To check files stored earlier: `cache_check.py --recheck`.
+   look at the file. To check files stored earlier: `cache_check.py --recheck`,
+   and `cache_check.py --set-aside <DOI>` moves a wrong one out of the way.
 4. Reports every source it asked and what each one answered (`ok`, `not_found`,
    `blocked`, `skipped` with the reason, `skipped_upstream_failed`, `error`).
 5. If the journal version cannot be found but a preprint of the same article can,

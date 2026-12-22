@@ -12,9 +12,13 @@
   `--accept-mismatch` is given, and a copy in Zotero is skipped. Unusual headings
   can still get through.
 - Doubtful cases are `found_unverified`: such a heading behind a cover sheet, a
-  long notice, or a notice when the article's title is not known.
+  notice of over 3 pages with no article behind it, or a file of 2-3 pages that
+  opens as a notice but has an article heading further on.
 - New: `cache_check.py --recheck` lists files stored by earlier versions that open
-  this way. It changes nothing.
+  this way, and names every file it could not read (then exit 3, `incomplete`). It
+  changes nothing.
+- New: `cache_check.py --set-aside <DOI>` moves one stored file to `quarantine/`, so
+  that the right one can be fetched.
 - Measured: 13 references of a healthcare review, of which 4 have a legal copy
   listed in OpenAlex. 1.1.1 fetched 2 of the 4; the other 2 sites refuse scripts
   (HTTP 403), so the tool hands over their links for the browser.

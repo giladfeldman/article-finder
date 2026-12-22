@@ -67,6 +67,26 @@ COMPANIONS = {
     "response to reviewer 1": "Response to Reviewer 1 Comments",
     "reviewer remarks": "Reviewer #1 (Remarks to the Author):",
     "review process file": "Review Process File",
+    # second review round, 2026-12-22
+    "information appendix": "Supporting Information Appendix",
+    "supplementary information appendix": "Supplementary Information Appendix",
+    "supplementary fig.": "Supplementary Fig. 1",
+    "tables and figures": "Supplementary Tables & Figures",
+    "web-based": "Web-based Supplementary Materials for",
+    "numbered supplement": "Supplement 1.",
+    "eTable": "eTable 1. Baseline characteristics",
+    "title, then the notice word": f"{TITLE} - CORRIGENDUM",
+    "withdrawal notice": "Withdrawal Notice",
+    "correction notice": "Correction Notice",
+    "retraction statement": "Retraction Statement",
+    "correction for a citation": "Correction for Author et al., Careful verification",
+    "reviewer report": "Reviewer Report",
+    "decision letter": "Decision letter",
+    "author response": "Author Response",
+    "lowercase wordmark": "nature portfolio | reporting summary",
+    "below a masthead": ["Journal of Tests 80 (2019) 1", "Contents lists available at ScienceDirect",
+                         "Journal of Tests", "journal homepage: www.example.com/locate/x",
+                         "https://doi.org/10.1234/other", "Corrigendum"],
 }
 
 ARTICLES = {
@@ -90,6 +110,10 @@ ARTICLES = {
     "supporting information as a topic": ["Supporting information seeking in older adults", TITLE],
     "retracted article keeps its label": [f"RETRACTED: {TITLE}", "A. Author"],
     "rest of a wrapped line": ["When to use the Bonferroni", "correction", TITLE],
+    "hyphen after data": ["Supporting Data-Driven Decisions in Schools", TITLE],
+    "hyphen after information": ["Supporting Information-Seeking in Older Adults", TITLE],
+    "title about correction of": ["Correction of Refractive Error in Children", TITLE],
+    "title about correction for": ["Correction for Multiple Testing", TITLE],
     "title about retraction": ["Retractions in the social sciences since 1990", TITLE],
 }
 
@@ -139,7 +163,9 @@ def test_a_title_that_wraps_onto_a_label_is_not_a_heading():
 @pytest.mark.parametrize("heading,next_line", [
     ("Supplementary Materials for", "How much can be learned from one study?"),
     ("Supplemental Material", "Is Touch in Close Relationships Universally Beneficial?"),
-    ("Supplementary Information", "Data and code are available at OSF.")])
+    ("Supplementary Information", "Data and code are available at OSF."),
+    ("SUPPLEMENTARY MATERIALS", "ARE POWER POSES REPLICABLE?"),
+    ("Supplementary Information", "Available Attention Predicts Recall")])
 def test_the_line_after_a_real_heading_does_not_excuse_it(heading, next_line):
     v = ai.check_identity(pdf([heading, next_line], DOI), DOI, TITLE)
     assert v.verdict == ai.COMPANION, v
@@ -166,13 +192,43 @@ def test_an_address_that_serves_only_supplements(url):
 
 def test_ordinary_addresses_are_not_supplements():
     for url in ("https://journals.lww.com/x/fulltext.pdf", "https://www.cell.com/action/showPdf?pii=S1",
-                "https://link.springer.com/content/pdf/10.1007/s1.pdf", ""):
+                "https://link.springer.com/content/pdf/10.1007/s1.pdf",
+                "https://dc1.example.edu/paper.pdf", ""):
         assert not ai.supplement_url(url), url
 
 
-def test_a_notice_held_under_its_own_doi_without_a_title_is_unconfirmed_not_refused():
+def test_a_notice_that_prints_the_doi_is_refused_when_no_title_is_known():
+    """It usually prints the DOI of the article it corrects, so the DOI proves nothing."""
     v = ai.check_identity(pdf(f"Correction to: {TITLE}", DOI), DOI)
-    assert v.verdict == ai.UNVERIFIED, v
+    assert v.verdict == ai.COMPANION, v
+
+
+@pytest.mark.parametrize("title,heading", [
+    ("A bias correction for small samples", "Correction"),
+    ("Correction for attenuation revisited", "Erratum"),
+    ("Supporting information-seeking in older adults", "Supporting Information")])
+def test_a_title_that_contains_the_label_does_not_excuse_the_companion(title, heading):
+    v = ai.check_identity(pdfgen.make_pdf([heading, title, "https://doi.org/" + DOI]), DOI, title)
+    assert v.verdict == ai.COMPANION, v
+
+
+def test_a_title_about_supporting_information_keeps_the_address_check():
+    v = ai.check_identity(GOOD, DOI, "Supporting information-seeking in older adults",
+                          urls=("https://links.lww.com/ACADMED/A322",))
+    assert v.verdict == ai.COMPANION, v
+
+
+@pytest.mark.parametrize("line", ["Summary score 0.41", "introduction of the policy."])
+def test_a_table_row_is_not_the_start_of_an_article(monkeypatch, line):
+    texts = [f"Corrigendum\n{TITLE}\nhttps://doi.org/{DOI}"] + [line] * 4
+    monkeypatch.setattr(ai, "extract_pages", lambda data, n, ex: texts[:n])
+    assert ai.check_identity(GOOD, DOI, TITLE, extractor="pypdf").verdict == ai.UNVERIFIED
+
+
+def test_a_wordy_cover_sheet_does_not_hide_the_supplement(monkeypatch):
+    texts = [f"{TITLE}\nhttps://doi.org/{DOI}\n" + "rights " * 300, f"Supplementary Materials for\n{TITLE}"]
+    monkeypatch.setattr(ai, "extract_pages", lambda data, n, ex: texts[:n])
+    assert ai.check_identity(GOOD, DOI, TITLE, extractor="pypdf").verdict == ai.UNVERIFIED
 
 
 def test_a_long_notice_with_no_article_behind_it_is_unconfirmed(monkeypatch):
@@ -181,7 +237,8 @@ def test_a_long_notice_with_no_article_behind_it_is_unconfirmed(monkeypatch):
     assert ai.check_identity(GOOD, DOI, TITLE, extractor="pypdf").verdict == ai.UNVERIFIED
 
 
-@pytest.mark.parametrize("pages,verdict", [(1, ai.COMPANION), (3, ai.COMPANION), (4, ai.OK), (9, ai.OK)])
+@pytest.mark.parametrize("pages,verdict", [(1, ai.COMPANION), (2, ai.UNVERIFIED), (3, ai.UNVERIFIED),
+                                           (4, ai.OK), (9, ai.OK)])
 def test_an_article_with_its_correction_bound_in_front_is_the_article(monkeypatch, pages, verdict):
     """Library sweep 2026-12-22: a journal's PDF opens with the one-page corrigendum,
     followed by the whole article."""
@@ -270,6 +327,116 @@ def test_recheck_lists_a_supplement_stored_by_an_earlier_version(home, capsys):
     code, doc = cache(["--recheck"], capsys)
     assert [e["doi"] for e in doc["suspect"]] == ["10.1234/bad"], doc
     assert "supplementary material" in doc["suspect"][0]["detail"]
-    assert doc["checked"] == 2 and doc["not_checked"] == 1 and code == 0
+    assert doc["checked"] == 2 and doc["not_checked"] == 1
+    assert doc["status"] == "incomplete" and code == 3, "a file that was not read is not clean"
+    assert doc["not_checked_items"][0]["doi"] == "10.1234/gone"
     assert (home["repo"] / "index.json").read_text(encoding="utf-8") == before
     assert (folder / "bad.pdf").exists()
+
+
+def store(home, files):
+    folder = home["repo"] / "fulltext"
+    folder.mkdir()
+    index = {}
+    for doi, (data, title) in files.items():
+        name = doi.replace("/", "__") + ".pdf"
+        (folder / name).write_bytes(data)
+        index[doi] = {"filename": name, "subdir": "fulltext", "identity": "ok", "title": title}
+    (home["repo"] / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    return folder
+
+
+def test_recheck_of_readable_files_is_complete(home, capsys):
+    store(home, {DOI: (GOOD, None), "10.1234/bad": (SUPP, TITLE)})
+    code, doc = cache(["--recheck"], capsys)
+    assert code == 0 and doc["status"] == "ok" and doc["checked"] == 2 and len(doc["suspect"]) == 1
+
+
+def test_recheck_without_a_text_extractor_never_says_clean(home, capsys, monkeypatch):
+    store(home, {"10.1234/bad": (SUPP, TITLE)})
+    monkeypatch.setattr(ai, "extractor_name", lambda: None)
+    code, doc = cache(["--recheck"], capsys)
+    assert code == 3 and doc["status"] == "incomplete" and doc["checked"] == 0, doc
+    assert "extractor" in doc["not_checked_items"][0]["reason"]
+
+
+@pytest.mark.parametrize("data", [SUPP[:-40], b"%PDF-1.4 broken %%EOF", pdfgen.make_pdf([])],
+                         ids=["cut off", "unreadable", "no text"])
+def test_recheck_names_a_file_it_could_not_read(home, capsys, data):
+    store(home, {"10.1234/bad": (data, TITLE), DOI: (GOOD, None)})
+    code, doc = cache(["--recheck"], capsys)
+    assert code == 3 and doc["checked"] == 1, doc
+    assert [e["doi"] for e in doc["not_checked_items"]] == ["10.1234/bad"]
+
+
+def test_recheck_survives_a_title_that_is_not_text(home, capsys):
+    store(home, {"10.1234/bad": (SUPP, 5), DOI: (GOOD, None)})
+    _, doc = cache(["--recheck"], capsys)
+    assert [e["doi"] for e in doc["suspect"]] == ["10.1234/bad"], doc
+
+
+def test_set_aside_keeps_the_file_and_makes_room_for_the_right_one(home, capsys, tmp_path):
+    folder = store(home, {DOI: (SUPP, TITLE), "10.1234/other": (GOOD, None)})
+    right = tmp_path / "right.pdf"
+    right.write_bytes(GOOD)
+    code, (doc,) = ingest([str(right), "--doi", DOI], capsys)
+    assert code != 0, "the wrong file still holds the place"
+    code, doc = cache(["--set-aside", DOI], capsys)
+    assert code == 0 and doc["status"] == "set_aside", doc
+    from pathlib import Path
+    assert Path(doc["path"]).read_bytes() == SUPP
+    assert list(json.loads((home["repo"] / "index.json").read_text(encoding="utf-8"))) == ["10.1234/other"]
+    assert len(list(folder.iterdir())) == 1
+    code, (doc,) = ingest([str(right), "--doi", DOI], capsys)
+    assert code == 0 and doc["status"] == "stored"
+
+
+def test_set_aside_leaves_a_file_that_another_entry_uses(home, capsys):
+    folder = store(home, {DOI: (SUPP, TITLE)})
+    index = json.loads((home["repo"] / "index.json").read_text(encoding="utf-8"))
+    index["10.1234/same-file"] = dict(index[DOI])
+    (home["repo"] / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    assert cache(["--set-aside", DOI], capsys)[0] == 0
+    assert len(list(folder.iterdir())) == 1
+    assert cache(["10.1234/same-file"], capsys)[0] == 0
+
+
+def test_set_aside_keeps_an_entry_added_meanwhile(home, capsys, monkeypatch):
+    import af_repo
+    store(home, {DOI: (SUPP, TITLE)})
+    real = af_repo.Repository.quarantine
+
+    def slow(self, *a, **k):
+        path = home["repo"] / "index.json"
+        index = json.loads(path.read_text(encoding="utf-8"))
+        index["10.1234/meanwhile"] = dict(index[DOI])
+        path.write_text(json.dumps(index), encoding="utf-8")
+        return real(self, *a, **k)
+    monkeypatch.setattr(af_repo.Repository, "quarantine", slow)
+    assert cache(["--set-aside", DOI], capsys)[0] == 0
+    assert list(json.loads((home["repo"] / "index.json").read_text(encoding="utf-8"))) == ["10.1234/meanwhile"]
+
+
+def test_set_aside_of_something_not_stored_changes_nothing(home, capsys):
+    folder = store(home, {DOI: (GOOD, None)})
+    before = (home["repo"] / "index.json").read_bytes()
+    for doi in ("10.1234/absent", "not a doi"):
+        code, doc = cache(["--set-aside", doi], capsys)
+        assert code == 2 and doc["status"] == "error", doc
+    assert (home["repo"] / "index.json").read_bytes() == before and len(list(folder.iterdir())) == 1
+
+
+def test_ingest_refuses_a_notice_that_prints_the_doi(home, capsys, tmp_path):
+    f = tmp_path / "notice.pdf"
+    f.write_bytes(pdf(f"Correction to: {TITLE}", DOI))
+    code, (doc,) = ingest([str(f), "--doi", DOI], capsys)
+    assert code == 1 and doc["status"] == "refused", doc
+
+
+def test_a_notice_in_zotero_does_not_end_the_search(net, home, capsys, monkeypatch, tmp_path):
+    notice = pdf(f"Correction to: {TITLE}", DOI)
+    monkeypatch.setenv("ZOTERO_DATA_DIR", str(make_zotero(tmp_path / "z", DOI, [notice])))
+    unpaywall_with(net, net.url("arxiv", "/good.pdf"))
+    net.pdf("/arxiv/good.pdf", GOOD)
+    code, (doc,), _ = run_find([DOI], capsys)
+    assert code == 0 and doc["status"] == "found" and doc["source"] != "zotero", doc

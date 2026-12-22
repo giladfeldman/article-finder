@@ -12,7 +12,8 @@ Location: `ARTICLE_REPOSITORY` (environment variable or `config.env`), else
   index.json            { "<doi>": { "filename", "subdir", "source", "title",
                                      "identity", "sha256", "size_bytes", "added", ... } }
   fulltext/<doi with / replaced by __>.pdf
-  quarantine/<stem>__<hash>.pdf + .json   refused files (wrong article, cut off); never indexed
+  quarantine/<stem>__<hash>.pdf + .json   refused files (wrong article, supplement or
+                                          notice, cut off) and files set aside; never indexed
 ```
 
 A preprint found by the preprint hop is stored under the preprint's own DOI, with
@@ -63,9 +64,9 @@ it prints: "Supplementary Materials for", "Correction to:", "Peer Review File";
 or the address serves only supplementary files; quarantined, and refused by
 `ingest_pdf.py` unless `--accept-mismatch` is given. Not applied when the requested
 title, if known, itself starts that way, to Peer Community In review DOIs, or to a
-notice with the article behind it in the same PDF. Such a heading on page 2 behind a
-cover sheet, a notice of over 3 pages with no article behind it, and a notice that
-prints the DOI when the title is not known give `unverified`),
+notice of over 3 pages with the article behind it in the same PDF. Such a heading on
+page 2 behind a cover sheet, a notice of over 3 pages with no article behind it, and a
+notice of 2-3 pages with an article heading further on give `unverified`),
 `wrong_article` (page 1 prints other DOIs and neither matches; quarantined),
 `truncated` (no PDF end marker; quarantined), `unreadable` (the text extractor
 failed; stored, labelled, status `found_unverified`, `version: "unknown"`, never

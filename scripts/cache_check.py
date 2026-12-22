@@ -11,6 +11,7 @@
     cache_check.py --stats
     cache_check.py --recheck              (list stored files that are only a supplement,
                                           a correction notice or a review file)
+    cache_check.py --set-aside <DOI>      (move that stored file to quarantine/)
     cache_check.py --init                 (create the repository folder)
 
 A Zotero copy gets the same identity check as find_pdf.py: a different article
@@ -116,24 +117,57 @@ def stats(repo: af_repo.Repository) -> dict:
 def recheck(repo: af_repo.Repository) -> dict:
     """Stored files that open as a document about the article. Read-only: versions before
     1.1.2 could store one as the article, and a cache hit would go on returning it."""
-    suspect, not_checked = [], 0
+    suspect, skipped = [], []
+    extractor = af_identity.extractor_name()
     for doi in sorted(repo.index):
         status, info = repo.lookup(doi)
         path = Path(info.get("path") or "")
         if status != "hit" or path.suffix.lower() != ".pdf":
-            not_checked += 1
+            skipped.append({"doi": doi, "reason": info.get("reason") or "not a PDF file"})
             continue
         entry = repo.index[doi]
         urls = tuple(str(entry.get(k) or "") for k in ("source_url", "final_url"))
         try:
-            ident = af_identity.check_identity(path.read_bytes(), doi, info["title"] or None, urls=urls)
-        except OSError:
-            not_checked += 1
+            title = info["title"] if isinstance(info["title"], str) else None
+            ident = af_identity.check_identity(path.read_bytes(), doi, title, extractor, urls=urls)
+        except OSError as exc:
+            skipped.append({"doi": doi, "reason": f"could not be read: {exc}"})
+            continue
+        if ident.verdict in (af_identity.TRUNCATED, af_identity.UNREADABLE) or ident.method == "none" \
+                or "no extractable text" in ident.detail:
+            skipped.append({"doi": doi, "reason": ident.detail})
             continue
         if ident.verdict == af_identity.COMPANION or ident.method == "heading":
             suspect.append({"doi": doi, "path": str(path), "verdict": ident.verdict,
                             "detail": ident.detail})
-    return {"checked": len(repo.index) - not_checked, "not_checked": not_checked, "suspect": suspect}
+    return {"checked": len(repo.index) - len(skipped), "not_checked": len(skipped),
+            "suspect": suspect, "not_checked_items": skipped}
+
+
+def set_aside(repo: af_repo.Repository, raw_doi: str) -> dict:
+    """Move a stored file to quarantine and drop its index entry, so the right one can be
+    fetched. The file is kept, with a note saying where it came from."""
+    doi = af_repo.normalize_doi(raw_doi)
+    status, info = repo.lookup(doi) if doi else ("bad_entry", {"reason": "not a DOI"})
+    if status != "hit":
+        return {"status": "error", "exit_code": EXIT_ERROR, "doi": doi,
+                "reason": info.get("reason") or f"nothing is stored for {raw_doi}"}
+    path = Path(info["path"])
+    if path.suffix.lower() != ".pdf":
+        return {"status": "error", "exit_code": EXIT_ERROR, "doi": doi,
+                "reason": f"not a PDF file: {path}"}
+    held = repo.quarantine(doi, path.read_bytes(), {
+        "verdict": "set_aside", "reason": "set aside by the user", "was_at": str(path),
+        "index_entry": repo.index[doi]})
+    if af_repo.file_sha256(Path(held["path"])) != af_repo.file_sha256(path):
+        return {"status": "error", "exit_code": EXIT_ERROR, "doi": doi,
+                "reason": "the quarantine copy differs from the stored file; nothing was removed"}
+    repo.reload()   # another run may have added an article meanwhile
+    repo.index.pop(doi, None)
+    repo.save()
+    if not any(repo.lookup(other)[1].get("path") == str(path) for other in repo.index):
+        path.unlink()   # no other entry uses this file, and quarantine/ holds the copy
+    return {"status": "set_aside", "exit_code": EXIT_FOUND, "doi": doi, "path": held["path"]}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -148,6 +182,8 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--recheck", action="store_true",
                    help="list stored files that are a supplement, a correction notice or a "
                         "review file, not the article (changes nothing)")
+    p.add_argument("--set-aside", metavar="DOI",
+                   help="move the file stored for this DOI to quarantine/, so the right one can be fetched")
     p.add_argument("--init", action="store_true", help="create the repository folder")
     p.add_argument("--no-zotero", action="store_true", help="do not look in Zotero")
     args = p.parse_args(argv)
@@ -176,14 +212,20 @@ def _main(argv: list[str] | None = None) -> int:
         af_config.note(f"the repository at {root.path} is empty; a miss here does not mean "
                        "the article is stored nowhere (check ARTICLE_REPOSITORY)")
 
+    if args.set_aside:
+        result = set_aside(repo, args.set_aside)
+        print(json.dumps({"repository": repo_info, **result}, ensure_ascii=False, indent=2))
+        return result["exit_code"]
+
     if args.stats or args.recheck:
         if repo.state == af_repo.STATE_CORRUPT:
             print(json.dumps({"status": "error", "repository": repo_info}, ensure_ascii=False))
             return EXIT_ERROR
-        print(json.dumps({"status": "ok", "repository": repo_info,
-                          **(recheck(repo) if args.recheck else stats(repo))},
+        report = recheck(repo) if args.recheck else stats(repo)
+        unread = bool(report.get("not_checked"))
+        print(json.dumps({"status": "incomplete" if unread else "ok", "repository": repo_info, **report},
                          ensure_ascii=False, indent=2))
-        return EXIT_FOUND if repo.state == af_repo.STATE_OK else EXIT_INCOMPLETE
+        return EXIT_FOUND if repo.state == af_repo.STATE_OK and not unread else EXIT_INCOMPLETE
 
     if args.batch:
         try:
