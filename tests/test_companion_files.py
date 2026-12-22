@@ -166,6 +166,14 @@ def test_asking_for_the_notice_itself_still_works(title):
     assert v.verdict == ai.OK, v
 
 
+@pytest.mark.parametrize("title", [
+    f'"{TITLE}": Correction to Author et al. (2019).', f"{TITLE}: Erratum", f"{TITLE}. Retraction notice",
+    f"{TITLE}: Retraction of Author (2019)"])
+def test_a_title_that_ends_as_a_notice_asks_for_the_notice(title):
+    v = ai.check_identity(pdf(["CORRECTION", TITLE], DOI), DOI, title)
+    assert v.verdict == ai.OK, v
+
+
 def test_the_requested_notice_may_be_worded_differently_from_its_file():
     """Library sweep 2026-12-22: the article asked for is titled "Retraction notice to ...",
     and its file is headed "Erratum"."""
