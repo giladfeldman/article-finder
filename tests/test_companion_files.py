@@ -84,6 +84,10 @@ COMPANIONS = {
     "decision letter": "Decision letter",
     "author response": "Author Response",
     "lowercase wordmark": "nature portfolio | reporting summary",
+    "SI appendix": "SI Appendix",
+    "data sheet": "Supplementary Data Sheet 1",
+    "supplementary discussion": "Supplementary Discussion",
+    "author's response to reviews": "Author's response to reviews",
     "web appendix A": "Web Appendix A",
     "appendices": "Appendices",
     "extended data": "Extended Data Fig. 1",
@@ -154,7 +158,9 @@ def test_an_article_is_still_the_article(name, title):
 
 @pytest.mark.parametrize("title", [
     f"Correction to: {TITLE}", f"Erratum to: {TITLE}", f"Retraction Note: {TITLE}",
-    f"Supplementary information for {TITLE}"])
+    f"Supplementary information for {TITLE}",
+    f'"{TITLE}": Correction to Author et al. (2019).', f"{TITLE}: Erratum",
+    f"{TITLE}. Retraction notice"])
 def test_asking_for_the_notice_itself_still_works(title):
     v = ai.check_identity(pdf([title], DOI), DOI, title)
     assert v.verdict == ai.OK, v
@@ -219,6 +225,8 @@ def test_a_notice_that_prints_the_doi_is_refused_when_no_title_is_known():
 
 @pytest.mark.parametrize("title,heading", [
     ("A bias correction for small samples", "Correction"),
+    ("Aging: a study of error, bias and correction", "Correction"),
+    ("Social norms: retraction of misinformation in the media", "Correction"),
     ("Correction for attenuation revisited", "Erratum"),
     ("Supporting information-seeking in older adults", "Supporting Information")])
 def test_a_title_that_contains_the_label_does_not_excuse_the_companion(title, heading):

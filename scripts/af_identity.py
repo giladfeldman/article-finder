@@ -201,13 +201,13 @@ _SUPPLEMENT = re.compile(
     r"[- ]?(?:only )?)?"
     r"(?:suppl(?:ement(?:s|al|ary)?)?\.?|supporting)[ -]+(?:online |digital |electronic )?"
     r"(?:information appendix|content|contents|materials?|information|data|files?|tables?|figures?|"
-    r"figs?\.?|appendix|appendices|methods?|results?|text|notes?|documents?|analys[ei]s)" + _LABEL_END +
+    r"figs?\.?|data sheets?|discussion|appendix|appendices|methods?|results?|text|notes?|documents?|analys[ei]s)" + _LABEL_END +
     r"|^(?:online|electronic|web|data|esm)[- ](?:only |data )?(?:supplements?|appendix|appendices)"
     + _LABEL_END +
     r"|^supplements? to\b|^supplement \d+\W*$|^online resource \d"
     r"|^e-?(?:appendix|tables?|figures?|methods?)\b(?:[ .:]*\W*$|[ .:]*\d)"
     r"|^(?:multimedia |methods? )?appendix(?: [a-z0-9]{1,2})?(?:\W*$|:| (?:of|to|for)\b)"
-    r"|^appendices\W*$|^extended data(?:\W*$| (?:fig|figure|table)s?\.? \d)"
+    r"|^appendices\W*$|^SI appendix\W*$|^extended data(?:\W*$| (?:fig|figure|table)s?\.? \d)"
     r"|^S\d+ (?:appendix|tables?|figures?|fig|text|files?|data|methods?)\b"
     r"|^(?:tables?|figures?|fig\.?|text|appendix|notes?|methods?) S\d+\b", re.IGNORECASE)
 # "Correction for multiple testing" is a title; "Correction for Smith et al." is a notice.
@@ -230,7 +230,12 @@ _REVIEW = re.compile(
     r"|^(?:reviewer|referee)s?(?:'s?)? (?:comments|reports?)(?: (?:to|for) (?:the )?authors?)?\W*$"
     r"|^(?:reviewer|referee) #?\d+ ?\((?:remarks|comments) (?:to|for) (?:the )?authors?\)\W*$"
     r"|^(?:author )?responses? to (?:the )?(?:reviewer|referee)s?(?:'s?)?(?: #?\d+)?(?: comments)?\W*$"
+    r"|^authors?(?:'s?)? responses? to (?:the )?reviews?\W*$"
     r"|^(?:(?:editorial )?decision letter|author response)\W*$|" + _NATURE_SUMMARY.pattern, re.IGNORECASE)
+# APA registers a notice as: "Title": Correction to Author et al. (2019).
+_NOTICE_TITLE = re.compile(
+    r"[\"\u201d'\u2019.:?!]\W*(?:(?:author|publisher) )?(?:corrections?|corrigendum|erratum|addendum|retraction|"
+    r"expression of concern)(?: (?:to|notice)\b[^:]{0,120}| (?:of|for)\b[^:]{0,120}\((?:19|20)\d\d\w?\))?\W*$", re.IGNORECASE)
 NOTICE_KIND = "a correction or retraction notice"
 REVIEW_KIND = "a peer review or reporting file"
 SUPPLEMENT_KIND = "supplementary material"
@@ -303,7 +308,8 @@ def companion_kind(page: str, title: str | None = None) -> tuple[str, str] | Non
         for kind, pattern in _COMPANION_KINDS:
             shown = line if pattern.match(line) else whole
             found = pattern.match(shown)
-            if not found or pattern.match(wanted) or (shown != line and in_title(shown)):
+            asked = pattern.match(wanted) or (kind == NOTICE_KIND and _NOTICE_TITLE.search(wanted))
+            if not found or asked or (shown != line and in_title(shown)):
                 continue
             after = " ".join(lines[i:i + 3])[found.end():] if shown != line \
                 else " ".join(lines[i:i + 2])[found.end():]
