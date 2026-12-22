@@ -307,11 +307,11 @@ in `~/ArticleLibrary`; delete those too only if you no longer want them.
 | | Claude Code | Codex | OpenCode |
 |---|---|---|---|
 | Windows 11 | 1.0.0 only: installer + lookup script passed (no agent run) | 1.0.0 only: installer + lookup script passed (no agent run) | not run yet |
-| Linux (Docker) | passed (1.1.0, Debian 12) | passed (1.1.0, Debian 12) | passed (1.1.1 pre-release wording, Ubuntu 24.04, free model) |
+| Linux (Docker) | passed (1.1.0, Debian 12) | passed (1.1.0, Debian 12) | passed, one request in part (1.1.1, Ubuntu 24.04, free model) |
 | macOS | untested | untested | untested |
 
-Linux was run on version 1.1.0 (2026-12-11, final code) with Claude Code and Codex, and on the 1.1.1 instructions before the release review's wording fixes (2026-12-20) with
-OpenCode and its free model deepseek-v4.1-flash-free, with no sign-in. The Windows row is from version 1.0.0
+Linux was run on version 1.1.0 (2026-12-11, final code) with Claude Code and Codex, and on the published 1.1.1 (2026-12-20) with OpenCode and its
+free model deepseek-v4.1-flash-free, with no sign-in (for a mistyped DOI it saved nothing and said so, but did not name the near match). The Windows row is from version 1.0.0
 (2026-12-10); Windows has not been re-run for 1.1.0.
 Details, versions and dates: [tests/matrix/results.md](tests/matrix/results.md).
 
