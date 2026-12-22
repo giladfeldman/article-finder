@@ -168,7 +168,9 @@ def test_asking_for_the_notice_itself_still_works(title):
 
 @pytest.mark.parametrize("title", [
     f'"{TITLE}": Correction to Author et al. (2019).', f"{TITLE}: Erratum", f"{TITLE}. Retraction notice",
-    f"{TITLE}: Retraction of Author (2019)"])
+    f"{TITLE}: Retraction of Author (2019)", f"{TITLE}: Retraction statement",
+    f"Correction for Author, {TITLE}", f"Correction for Author and Author, {TITLE}",
+    "Expression of Concern regarding Author and Author (2012)"])
 def test_a_title_that_ends_as_a_notice_asks_for_the_notice(title):
     v = ai.check_identity(pdf(["CORRECTION", TITLE], DOI), DOI, title)
     assert v.verdict == ai.OK, v
@@ -253,6 +255,37 @@ def test_a_table_row_is_not_the_start_of_an_article(monkeypatch, line):
     texts = [f"Corrigendum\n{TITLE}\nhttps://doi.org/{DOI}"] + [line] * 4
     monkeypatch.setattr(ai, "extract_pages", lambda data, n, ex: texts[:n])
     assert ai.check_identity(GOOD, DOI, TITLE, extractor="pypdf").verdict == ai.UNVERIFIED
+
+
+@pytest.mark.parametrize("texts", [
+    ["Another article\nhttps://doi.org/10.9999/other", "Supplementary Materials"],
+    ["Another article\nhttps://doi.org/10.9999/other", "Appendix A"],
+    ["Correction to: Another article\nhttps://doi.org/10.9999/other", "Abstract", "Body"],
+    ["Corrigendum\nhttps://doi.org/10.9999/other"] + ["Corrected table."] * 5],
+    ids=["supplement on page 2", "appendix on page 2", "short notice", "long notice"])
+@pytest.mark.parametrize("title", [TITLE, None], ids=["title known", "title unknown"])
+def test_a_doubt_never_softens_a_wrong_article(monkeypatch, home, capsys, tmp_path, texts, title):
+    """Release review 2026-12-22: 1.1.1 refused these, and a doubtful heading made them unverified."""
+    monkeypatch.setattr(ai, "extract_pages", lambda data, n, ex: texts[:n])
+    assert ai.check_identity(GOOD, DOI, title, extractor="pypdf").verdict == ai.WRONG
+    f = tmp_path / "x.pdf"
+    f.write_bytes(GOOD)
+    code, (doc,) = ingest([str(f), "--doi", DOI], capsys)
+    assert code == 1 and doc["status"] == "refused", doc
+
+
+def test_every_notice_word_counts_in_the_heading_and_in_the_title():
+    for word in ("Correction", "Corrigendum", "Erratum", "Addendum", "Retraction", "Withdrawal",
+                 "Retraction statement", "Notice of correction", "Expression of concern",
+                 "Department of error", "Corrections and clarifications"):
+        assert ai.companion_kind(f"{word}\n{TITLE}", TITLE), word
+        assert not ai.companion_kind(f"CORRECTION\n{TITLE}", f"{TITLE}: {word}"), word
+        assert not ai.companion_kind(f"CORRECTION\n{TITLE}", f"{word}: {TITLE}"), word
+
+
+def test_a_retracted_article_is_not_its_notice():
+    v = ai.check_identity(pdf("Retraction", DOI), DOI, f"RETRACTED: {TITLE}")
+    assert v.verdict == ai.COMPANION, v
 
 
 def test_a_wordy_cover_sheet_does_not_hide_the_supplement(monkeypatch):
@@ -445,6 +478,47 @@ def test_set_aside_keeps_an_entry_added_meanwhile(home, capsys, monkeypatch):
     monkeypatch.setattr(af_repo.Repository, "quarantine", slow)
     assert cache(["--set-aside", DOI], capsys)[0] == 0
     assert list(json.loads((home["repo"] / "index.json").read_text(encoding="utf-8"))) == ["10.1234/meanwhile"]
+
+
+def test_set_aside_leaves_the_right_article_stored_meanwhile(home, capsys, monkeypatch):
+    import af_repo
+    folder = store(home, {DOI: (SUPP, TITLE)})
+    real = af_repo.Repository.quarantine
+
+    def slow(self, doi, *a, **k):
+        held = real(self, doi, *a, **k)
+        af_repo.Repository.open(home["repo"]).add(doi, GOOD, {"source": "other run"})
+        return held
+    monkeypatch.setattr(af_repo.Repository, "quarantine", slow)
+    code, doc = cache(["--set-aside", DOI], capsys)
+    assert code == 2 and doc["status"] == "error", doc
+    assert any(f.read_bytes() == GOOD for f in folder.iterdir())
+    assert DOI in json.loads((home["repo"] / "index.json").read_text(encoding="utf-8"))
+
+
+def test_set_aside_never_removes_a_file_already_in_quarantine(home, capsys):
+    store(home, {DOI: (SUPP, TITLE), "10.1234/keep": (GOOD, None)})
+    _, doc = cache(["--set-aside", DOI], capsys)
+    from pathlib import Path
+    held = Path(doc["path"])
+    index = json.loads((home["repo"] / "index.json").read_text(encoding="utf-8"))
+    index[DOI] = {"filename": held.name, "subdir": "quarantine", "identity": "ok", "title": TITLE}
+    (home["repo"] / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    code, doc = cache(["--set-aside", DOI], capsys)
+    assert code == 2 and held.read_bytes() == SUPP, doc
+
+
+@pytest.mark.parametrize("args", [["--set-aside", DOI, "--recheck"], ["--set-aside", DOI, "10.1234/x"],
+                                  ["--recheck", "10.1234/x"], ["--recheck", "--stats"]])
+def test_commands_that_do_not_belong_together_are_refused(home, args):
+    import cache_check
+    store(home, {DOI: (SUPP, TITLE)})
+    before = (home["repo"] / "index.json").read_bytes()
+    try:
+        code = cache_check.main(args)
+    except SystemExit as exc:
+        code = exc.code
+    assert code == 2 and (home["repo"] / "index.json").read_bytes() == before
 
 
 def test_set_aside_of_something_not_stored_changes_nothing(home, capsys):

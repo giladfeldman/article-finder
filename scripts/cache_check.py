@@ -156,17 +156,19 @@ def set_aside(repo: af_repo.Repository, raw_doi: str) -> dict:
     if status != "hit":
         return {"status": "error", "exit_code": EXIT_ERROR, "doi": doi,
                 "reason": info.get("reason") or f"nothing is stored for {raw_doi}"}
-    path = Path(info["path"])
+    path, entry = Path(info["path"]), repo.index[doi]
     if path.suffix.lower() != ".pdf":
         return {"status": "error", "exit_code": EXIT_ERROR, "doi": doi,
                 "reason": f"not a PDF file: {path}"}
     held = repo.quarantine(doi, path.read_bytes(), {
         "verdict": "set_aside", "reason": "set aside by the user", "was_at": str(path),
-        "index_entry": repo.index[doi]})
-    if af_repo.file_sha256(Path(held["path"])) != af_repo.file_sha256(path):
-        return {"status": "error", "exit_code": EXIT_ERROR, "doi": doi,
-                "reason": "the quarantine copy differs from the stored file; nothing was removed"}
+        "index_entry": entry})
     repo.reload()   # another run may have added an article meanwhile
+    if repo.index.get(doi) != entry or os.path.samefile(held["path"], path) \
+            or af_repo.file_sha256(Path(held["path"])) != af_repo.file_sha256(path):
+        return {"status": "error", "exit_code": EXIT_ERROR, "doi": doi,
+                "reason": "the stored file or its entry changed meanwhile, or is already in "
+                          "quarantine/; nothing was removed"}
     repo.index.pop(doi, None)
     repo.save()
     result = {"status": "set_aside", "exit_code": EXIT_FOUND, "doi": doi, "path": held["path"]}
@@ -197,6 +199,9 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--init", action="store_true", help="create the repository folder")
     p.add_argument("--no-zotero", action="store_true", help="do not look in Zotero")
     args = p.parse_args(argv)
+    chosen = [args.identifier, args.batch, args.stats, args.recheck, args.set_aside]
+    if (args.recheck or args.set_aside) and sum(map(bool, chosen)) > 1:
+        p.error("use --recheck or --set-aside <DOI> alone")
 
     settings = af_config.load_settings()
     root = af_config.resolve_repo_root(settings)

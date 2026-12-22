@@ -210,16 +210,17 @@ _SUPPLEMENT = re.compile(
     r"|^appendices\W*$|^SI appendix\W*$|^extended data(?:\W*$| (?:fig|figure|table)s?\.? \d)"
     r"|^S\d+ (?:appendix|tables?|figures?|fig|text|files?|data|methods?)\b"
     r"|^(?:tables?|figures?|fig\.?|text|appendix|notes?|methods?) S\d+\b", re.IGNORECASE)
+# One list for the heading in the file and the title that was asked for.
+_NOTICE_WORDS = (r"(?:corrections?|corrigendum|corrigenda|erratum|errata|addendum|retraction|withdrawal|"
+                 r"(?:correction|retraction|withdrawal) (?:note|notice|statement)|"
+                 r"(?:notice|statement) of (?:retraction|correction|concern|withdrawal)|"
+                 r"(?:notice of )?retraction and replacement|expression of concern|department of error|"
+                 r"corrections? and clarifications?)")
 # "Correction for multiple testing" is a title; "Correction for Smith et al." is a notice.
 _NOTICE = re.compile(
-    r"^(?:(?:author|publisher|editorial)(?:'s)? )?(?:"
-    r"(?:corrections?|corrigendum|corrigenda|erratum|errata|addendum|retraction|withdrawal|"
-    r"(?:correction|retraction|withdrawal) (?:note|notice|statement)|"
-    r"(?:notice|statement) of (?:retraction|correction|concern|withdrawal)|"
-    r"(?:notice of )?retraction and replacement|expression of concern|department of error|"
-    r"corrections? and clarifications?)"
+    r"^(?:(?:author|publisher|editorial)(?:'s)? )?(?:" + _NOTICE_WORDS +
     r"(?:\W*$|\s*[:.]| to\b| (?:for|of)\s*(?:[:\"'\u201c\u2018(\[]|\S+(?:,? \S+){0,3} et al\b))"
-    r"|(?:corrigendum|erratum|expression of concern) (?:for|of)\b"
+    r"|(?:corrigendum|erratum|expression of concern) (?:for|of|regarding)\b"
     r"|retraction of .*\((?:19|20)\d\d[a-z]?\)\W*$)"
     r"|.* - (?:corrigendum|erratum|addendum|retraction|correction)$", re.IGNORECASE)
 _NATURE_SUMMARY = re.compile(r"^(?:nature (?:research|portfolio) ?)?(?:\| ?)?reporting summary\W*$",
@@ -232,10 +233,13 @@ _REVIEW = re.compile(
     r"|^(?:author )?responses? to (?:the )?(?:reviewer|referee)s?(?:'s?)?(?: #?\d+)?(?: comments)?\W*$"
     r"|^authors?(?:'s?)? responses? to (?:the )?reviews?\W*$"
     r"|^(?:(?:editorial )?decision letter|author response)\W*$|" + _NATURE_SUMMARY.pattern, re.IGNORECASE)
-# APA registers a notice as: "Title": Correction to Author et al. (2019).
+# Titles that ask for a notice, beside those _NOTICE matches. APA: "Title": Correction to Author
+# et al. (2019). PNAS: Correction for Author and Author, Title. ("Retracted: Title" is left out:
+# that is how publishers rename the retracted article itself.)
 _NOTICE_TITLE = re.compile(
-    r"[\"\u201d'\u2019.:?!]\W*(?:(?:author|publisher) )?(?:corrections?|corrigendum|erratum|addendum|retraction|"
-    r"expression of concern)(?: (?:to|notice)\b[^:]{0,120}| (?:of|for)\b[^:]{0,120}\((?:19|20)\d\d\w?\))?\W*$", re.IGNORECASE)
+    r"[\"\u201d'\u2019.:?!]\W*(?:(?:author|publisher) )?" + _NOTICE_WORDS +
+    r"(?: to\b[^:]{0,120}| (?:of|for)\b[^:]{0,120}\((?:19|20)\d\d\w?\))?\W*$"
+    r"|^(?:correction|retraction|expression of concern) for [^:]{1,80}?,", re.IGNORECASE)
 NOTICE_KIND = "a correction or retraction notice"
 REVIEW_KIND = "a peer review or reporting file"
 SUPPLEMENT_KIND = "supplementary material"
@@ -397,8 +401,16 @@ def check_identity(data: bytes, doi: str, title: str | None = None,
         return Identity(UNVERIFIED, extractor, "no extractable text on pages 1-2 (scanned?)")
     printed = dois_in_text(first)
     companion = _companion(data, pages, doi, asked_for, extractor, printed)
-    if companion:
+    if companion and companion.verdict == COMPANION:
         return companion
+    ident = _compare(text, first, doi, title, extractor, printed)
+    # A doubt about the kind of document never softens "wrong article".
+    return companion if companion and ident.verdict != WRONG else ident
+
+
+def _compare(text: str, first: str, doi: str, title: str | None, extractor: str,
+             printed: list[str]) -> Identity:
+    """The verdict from the DOIs and the title on pages 1-2 (``first``: page 1)."""
     if _prints_doi(first, doi):
         return Identity(OK, "doi", f"page 1 prints {doi}", printed)
     base = unversioned_doi(doi)
