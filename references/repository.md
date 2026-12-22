@@ -49,7 +49,7 @@ Writes are atomic (temporary file, then rename).
 | 0 | found (or a dry run that listed at least one link) | hit (`hit` or `hit_unverified`) | stored or already held |
 | 1 | every source asked answered "no copy" (also a dry run that listed nothing) | miss | refused, nothing changed |
 | 2 | error (input, configuration, corrupt or damaged repository, unexpected failure) | the same | the same |
-| 3 | nothing found and some source was blocked, failed or skipped | repository absent or empty, or Zotero unreadable | - |
+| 3 | nothing found and some source was blocked, failed or skipped | repository absent or empty, Zotero unreadable, or `--recheck` could not read a file | - |
 
 Batches exit with the most severe item code: 2, then 3, then 1; 0 only if
 every item succeeded.
@@ -63,7 +63,7 @@ other DOI),
 it prints: "Supplementary Materials for", "Correction to:", "Peer Review File";
 or the address serves only supplementary files; quarantined, and refused by
 `ingest_pdf.py` unless `--accept-mismatch` is given. Not applied when the requested
-title, if known, itself starts that way, to Peer Community In review DOIs, or to a
+title, if known, itself starts that way, to a review with a Peer Community In DOI, or to a
 notice of over 3 pages with the article behind it in the same PDF. Such a heading on
 page 2 behind a cover sheet, a notice of over 3 pages with no article behind it, and a
 notice of 2-3 pages with an article heading further on give `unverified`),

@@ -110,6 +110,8 @@ ARTICLES = {
     "supporting information as a topic": ["Supporting information seeking in older adults", TITLE],
     "retracted article keeps its label": [f"RETRACTED: {TITLE}", "A. Author"],
     "rest of a wrapped line": ["When to use the Bonferroni", "correction", TITLE],
+    "pointer wrapped onto a DOI link":
+        ["Supplementary data", "can be found online at https://doi.org/10.1234/supp", TITLE],
     "hyphen after data": ["Supporting Data-Driven Decisions in Schools", TITLE],
     "hyphen after information": ["Supporting Information-Seeking in Older Adults", TITLE],
     "title about correction of": ["Correction of Refractive Error in Children", TITLE],
@@ -440,3 +442,41 @@ def test_a_notice_in_zotero_does_not_end_the_search(net, home, capsys, monkeypat
     net.pdf("/arxiv/good.pdf", GOOD)
     code, (doc,), _ = run_find([DOI], capsys)
     assert code == 0 and doc["status"] == "found" and doc["source"] != "zotero", doc
+
+
+def test_a_title_piece_with_two_numbers_still_joins_the_next_line():
+    title = "Trust from 2008 to 2012: Evidence from Peer Review Reports"
+    v = ai.check_identity(pdfgen.make_pdf(["Trust from 2008 to 2012: Evidence from", "Peer Review Reports",
+                                           "https://doi.org/" + DOI]), DOI, title)
+    assert v.verdict == ai.OK, v
+
+
+def test_a_link_between_heading_and_sentence_does_not_excuse_the_supplement():
+    v = ai.check_identity(pdf(["Supplementary Information", "https://doi.org/10.1234/x",
+                               "Available in the online version of this article"], DOI), DOI, TITLE)
+    assert v.verdict == ai.COMPANION, v
+
+
+def test_recheck_names_a_file_whose_first_page_is_an_image(home, capsys, monkeypatch):
+    store(home, {DOI: (GOOD, TITLE)})
+    monkeypatch.setattr(ai, "extract_pages", lambda data, n, ex: ["", "Table 1 values"][:n])
+    code, doc = cache(["--recheck"], capsys)
+    assert code == 3 and "page 1 has no text" in doc["not_checked_items"][0]["reason"], doc
+
+
+def test_recheck_of_a_missing_repository_is_not_ok(home, capsys, monkeypatch, tmp_path):
+    monkeypatch.setenv("ARTICLE_REPOSITORY", str(tmp_path / "typo"))
+    code, doc = cache(["--recheck"], capsys)
+    assert code != 0 and doc["status"] != "ok", doc
+
+
+def test_set_aside_of_a_file_that_is_open_elsewhere_says_so(home, capsys, monkeypatch):
+    from pathlib import Path
+    folder = store(home, {DOI: (SUPP, TITLE)})
+
+    def locked(self, *a, **k):
+        raise PermissionError("in use")
+    monkeypatch.setattr(Path, "unlink", locked)
+    code, doc = cache(["--set-aside", DOI], capsys)
+    assert code == 0 and doc["status"] == "set_aside" and "could not be removed" in doc["note"], doc
+    assert len(list(folder.iterdir())) == 1 and Path(doc["path"]).read_bytes() == SUPP

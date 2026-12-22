@@ -21,12 +21,13 @@ or a cut-off file is never a hit; a copy that cannot be confirmed is reported as
 Exit codes: 0 hit; 1 miss; 2 repository unreadable, corrupt or damaged (an index
 entry whose file is missing or that points outside the repository), or bad input;
 3 repository absent or empty, or Zotero could not be read, so a miss proves
-nothing. A batch exits with its most severe item code (2 > 3 > 1 > 0).
+nothing; or --recheck could not read a file. A batch exits with its most severe item code (2 > 3 > 1 > 0).
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -129,17 +130,19 @@ def recheck(repo: af_repo.Repository) -> dict:
         urls = tuple(str(entry.get(k) or "") for k in ("source_url", "final_url"))
         try:
             title = info["title"] if isinstance(info["title"], str) else None
-            ident = af_identity.check_identity(path.read_bytes(), doi, title, extractor, urls=urls)
+            data = path.read_bytes()
+            ident = af_identity.check_identity(data, doi, title, extractor, urls=urls)
         except OSError as exc:
             skipped.append({"doi": doi, "reason": f"could not be read: {exc}"})
             continue
-        if ident.verdict in (af_identity.TRUNCATED, af_identity.UNREADABLE) or ident.method == "none" \
-                or "no extractable text" in ident.detail:
+        if ident.verdict in (af_identity.TRUNCATED, af_identity.UNREADABLE) or ident.method == "none":
             skipped.append({"doi": doi, "reason": ident.detail})
             continue
         if ident.verdict == af_identity.COMPANION or ident.method == "heading":
             suspect.append({"doi": doi, "path": str(path), "verdict": ident.verdict,
                             "detail": ident.detail})
+        elif not ident.printed_dois and not af_identity.page_1_has_text(data, extractor):
+            skipped.append({"doi": doi, "reason": "page 1 has no text (scanned?)"})
     return {"checked": len(repo.index) - len(skipped), "not_checked": len(skipped),
             "suspect": suspect, "not_checked_items": skipped}
 
@@ -165,9 +168,15 @@ def set_aside(repo: af_repo.Repository, raw_doi: str) -> dict:
     repo.reload()   # another run may have added an article meanwhile
     repo.index.pop(doi, None)
     repo.save()
-    if not any(repo.lookup(other)[1].get("path") == str(path) for other in repo.index):
-        path.unlink()   # no other entry uses this file, and quarantine/ holds the copy
-    return {"status": "set_aside", "exit_code": EXIT_FOUND, "doi": doi, "path": held["path"]}
+    result = {"status": "set_aside", "exit_code": EXIT_FOUND, "doi": doi, "path": held["path"]}
+    used = [repo.lookup(other)[1].get("path") for other in repo.index]
+    if not any(p and os.path.exists(p) and os.path.samefile(p, path) for p in used):
+        try:
+            path.unlink()   # no other entry uses this file, and quarantine/ holds the copy
+        except OSError as exc:   # e.g. still open in a PDF viewer on Windows
+            result["note"] = (f"the old file could not be removed ({exc}); it is no longer in the "
+                              f"index and can be deleted: {path}")
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -222,7 +231,7 @@ def _main(argv: list[str] | None = None) -> int:
             print(json.dumps({"status": "error", "repository": repo_info}, ensure_ascii=False))
             return EXIT_ERROR
         report = recheck(repo) if args.recheck else stats(repo)
-        unread = bool(report.get("not_checked"))
+        unread = bool(report.get("not_checked")) or (args.recheck and repo.state != af_repo.STATE_OK)
         print(json.dumps({"status": "incomplete" if unread else "ok", "repository": repo_info, **report},
                          ensure_ascii=False, indent=2))
         return EXIT_FOUND if repo.state == af_repo.STATE_OK and not unread else EXIT_INCOMPLETE

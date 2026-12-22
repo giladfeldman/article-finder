@@ -282,8 +282,13 @@ def companion_kind(page: str, title: str | None = None) -> tuple[str, str] | Non
     def in_title(*parts: str) -> bool:
         return f" {' '.join(_words(' '.join(parts)))} " in title_words
 
-    lines = [line for line in lines if _companion_label(line) or not _MASTHEAD.search(line)]
-    for i, line in enumerate(lines[:_OPENING_LINES]):
+    opening = 0
+    for i, line in enumerate(lines):
+        if _MASTHEAD.search(line) and not _companion_label(line):
+            continue   # not counted, but still a neighbour of the lines around it
+        opening += 1
+        if opening > _OPENING_LINES:
+            break
         if line[:1].islower() and not re.match(r"e-?(?:App|Tab|Fig|Met)", line) \
                 and not _NATURE_SUMMARY.match(line):
             continue   # the rest of a wrapped line
@@ -340,6 +345,11 @@ def _companion(data: bytes, pages: list[str], doi: str, title: str | None,
                             f"{kind}, not the article", printed)
     return Identity(COMPANION, "heading",
                     f"not the article but {kind}: page 1 opens with \"{line}\"", printed)
+
+
+def page_1_has_text(data: bytes, extractor: str) -> bool:
+    pages = extract_pages(data, 1, extractor)
+    return bool(pages and normalize_text(pages[0]).strip())
 
 
 def is_truncated(data: bytes) -> bool:
