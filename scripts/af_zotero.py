@@ -93,6 +93,28 @@ AND ia.contentType = 'application/pdf'
 """
 
 
+_TITLE_QUERY = """
+SELECT tv.value FROM itemData d
+JOIN itemDataValues v ON d.valueID = v.valueID
+JOIN fields f ON d.fieldID = f.fieldID
+JOIN itemData td ON td.itemID = d.itemID
+JOIN itemDataValues tv ON td.valueID = tv.valueID
+JOIN fields tf ON td.fieldID = tf.fieldID
+WHERE f.fieldName = 'DOI' AND LOWER(TRIM(v.value)) = ? AND tf.fieldName = 'title'
+"""
+
+
+def lookup_title(data_dir: Path, doi: str) -> str | None:
+    """The title Zotero holds for this DOI, or None (no title, or two different ones)."""
+    uri = (data_dir / "zotero.sqlite").resolve().as_uri() + "?mode=ro&immutable=1"
+    conn = sqlite3.connect(uri, uri=True)
+    try:
+        titles = {str(row[0]).strip() for row in conn.execute(_TITLE_QUERY, (doi.lower(),))}
+    finally:
+        conn.close()
+    return titles.pop() or None if len(titles) == 1 else None
+
+
 @dataclass(frozen=True)
 class Unresolved:
     """An attachment row whose file cannot be located; ``reason`` says why."""
@@ -157,8 +179,9 @@ class ZoteroCopy:
     failed: bool = False
 
 
-def choose_copy(paths: list[Path | Unresolved], doi: str) -> ZoteroCopy:
-    """Check each attachment's identity; a wrong or cut-off file is never used."""
+def choose_copy(paths: list[Path | Unresolved], doi: str, title: str | None = None) -> ZoteroCopy:
+    """Check each attachment's identity; a wrong or cut-off file is never used. ``title``: what
+    Zotero calls the item, so that a correction kept under its own DOI is recognised."""
     out = ZoteroCopy()
     for path in paths:
         # A row Zotero lists whose file is gone leaves the answer open, like an
@@ -177,7 +200,7 @@ def choose_copy(paths: list[Path | Unresolved], doi: str) -> ZoteroCopy:
             out.failed = True
             out.rejected.append(f"{path.name}: could not be read ({type(exc).__name__}: {exc})")
             continue
-        ident = af_identity.check_identity(data, doi, None)
+        ident = af_identity.check_identity(data, doi, None, asked_for=title)
         if ident.verdict in (af_identity.WRONG, af_identity.COMPANION, af_identity.TRUNCATED,
                              af_identity.UNREADABLE):
             # A file the extractor cannot read is not a copy to hand over (it ranks below

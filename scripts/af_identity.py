@@ -195,7 +195,7 @@ def title_match(title: str, text: str) -> float:
 # is the article's supplementary tables; the title matched 100% and it was stored as the
 # article.) Headings have many forms, so this catches the common ones, not every one.
 _LABEL_END = (r"(?=\W*$|\s*(?:[:.,;()\[\]\d&]|-(?![A-Za-z]))|\s+(?:for|to|of|and|from|"
-              r"accompanying|to accompany|[a-z]?\d+|[ivx]+)\b)")
+              r"accompanying|to accompany|[a-z]?\d+|[ivx]+)\b|\s+[a-h]\s*(?:$|[:.]))")
 _SUPPLEMENT = re.compile(
     r"^(?:(?:online|electronic|web|web-based|data|additional|statistical|technical|methodological)"
     r"[- ]?(?:only )?)?"
@@ -207,6 +207,7 @@ _SUPPLEMENT = re.compile(
     r"|^supplements? to\b|^supplement \d+\W*$|^online resource \d"
     r"|^e-?(?:appendix|tables?|figures?|methods?)\b(?:[ .:]*\W*$|[ .:]*\d)"
     r"|^(?:multimedia |methods? )?appendix(?: [a-z0-9]{1,2})?(?:\W*$|:| (?:of|to|for)\b)"
+    r"|^appendices\W*$|^extended data(?:\W*$| (?:fig|figure|table)s?\.? \d)"
     r"|^S\d+ (?:appendix|tables?|figures?|fig|text|files?|data|methods?)\b"
     r"|^(?:tables?|figures?|fig\.?|text|appendix|notes?|methods?) S\d+\b", re.IGNORECASE)
 # "Correction for multiple testing" is a title; "Correction for Smith et al." is a notice.
@@ -218,7 +219,8 @@ _NOTICE = re.compile(
     r"(?:notice of )?retraction and replacement|expression of concern|department of error|"
     r"corrections? and clarifications?)"
     r"(?:\W*$|\s*[:.]| to\b| (?:for|of)\s*(?:[:\"'\u201c\u2018(\[]|\S+(?:,? \S+){0,3} et al\b))"
-    r"|(?:corrigendum|erratum|expression of concern) (?:for|of)\b)"
+    r"|(?:corrigendum|erratum|expression of concern) (?:for|of)\b"
+    r"|retraction of .*\((?:19|20)\d\d[a-z]?\)\W*$)"
     r"|.* - (?:corrigendum|erratum|addendum|retraction|correction)$", re.IGNORECASE)
 _NATURE_SUMMARY = re.compile(r"^(?:nature (?:research|portfolio) ?)?(?:\| ?)?reporting summary\W*$",
                              re.IGNORECASE)
@@ -228,7 +230,7 @@ _REVIEW = re.compile(
     r"|^(?:reviewer|referee)s?(?:'s?)? (?:comments|reports?)(?: (?:to|for) (?:the )?authors?)?\W*$"
     r"|^(?:reviewer|referee) #?\d+ ?\((?:remarks|comments) (?:to|for) (?:the )?authors?\)\W*$"
     r"|^(?:author )?responses? to (?:the )?(?:reviewer|referee)s?(?:'s?)?(?: #?\d+)?(?: comments)?\W*$"
-    r"|^(?:decision letter|author response)\W*$|" + _NATURE_SUMMARY.pattern, re.IGNORECASE)
+    r"|^(?:(?:editorial )?decision letter|author response)\W*$|" + _NATURE_SUMMARY.pattern, re.IGNORECASE)
 NOTICE_KIND = "a correction or retraction notice"
 REVIEW_KIND = "a peer review or reporting file"
 SUPPLEMENT_KIND = "supplementary material"
@@ -296,14 +298,18 @@ def companion_kind(page: str, title: str | None = None) -> tuple[str, str] | Non
                                or (i and in_title(lines[i - 1], line))
                                or (i + 1 < len(lines) and in_title(line, lines[i + 1]))):
             continue   # the title itself, or a piece of it
+        # A heading set in large type can break: "Supplementary" / "Materials".
+        whole = f"{line} {lines[i + 1]}" if len(_words(line)) <= 2 and i + 1 < len(lines) else line
         for kind, pattern in _COMPANION_KINDS:
-            found = pattern.match(line)
-            if not found or pattern.match(wanted):
+            shown = line if pattern.match(line) else whole
+            found = pattern.match(shown)
+            if not found or pattern.match(wanted) or (shown != line and in_title(shown)):
                 continue
-            if kind == SUPPLEMENT_KIND and (
-                    _LINK.search(line) or _POINTER.match(" ".join(lines[i:i + 2])[found.end():])):
+            after = " ".join(lines[i:i + 3])[found.end():] if shown != line \
+                else " ".join(lines[i:i + 2])[found.end():]
+            if kind == SUPPLEMENT_KIND and (_LINK.search(shown) or _POINTER.match(after)):
                 continue
-            return kind, line[:100]
+            return kind, shown[:100]
     return None
 
 
@@ -357,12 +363,16 @@ def is_truncated(data: bytes) -> bool:
 
 
 def check_identity(data: bytes, doi: str, title: str | None = None,
-                   extractor: str | None = "auto", urls: tuple[str, ...] = ()) -> Identity:
-    """``urls``: the address the file came from (and was redirected to), when known."""
+                   extractor: str | None = "auto", urls: tuple[str, ...] = (),
+                   asked_for: str | None = None) -> Identity:
+    """``urls``: the address the file came from (and was redirected to), when known.
+    ``asked_for``: a title used only to see whether a notice or supplement was itself
+    requested; ``title`` serves for that too, and is also matched against the text."""
+    asked_for = asked_for or title
     if is_truncated(data):
         return Identity(TRUNCATED, "structure", "file ends before the PDF end marker (%%EOF)")
     from_supplement = next((u for u in urls if supplement_url(u)), None)
-    if from_supplement and not _SUPPLEMENT.match(" ".join((title or "").split())):
+    if from_supplement and not _SUPPLEMENT.match(" ".join((asked_for or "").split())):
         return Identity(COMPANION, "address", f"not the article but {SUPPLEMENT_KIND}: "
                         f"{from_supplement} serves supplementary files only")
     if extractor == "auto":
@@ -380,7 +390,7 @@ def check_identity(data: bytes, doi: str, title: str | None = None,
     if not text.strip():
         return Identity(UNVERIFIED, extractor, "no extractable text on pages 1-2 (scanned?)")
     printed = dois_in_text(first)
-    companion = _companion(data, pages, doi, title, extractor, printed)
+    companion = _companion(data, pages, doi, asked_for, extractor, printed)
     if companion:
         return companion
     if _prints_doi(first, doi):

@@ -404,13 +404,14 @@ class Finder:
             return SourceReport("zotero", SKIPPED, how, opt_in=not explicit), None
         try:
             paths = af_zotero.lookup_all(data_dir, doi)
+            title = af_zotero.lookup_title(data_dir, doi) if paths else None
         except Exception as exc:  # noqa: BLE001 - sqlite errors, unreadable files: reported as error
             return SourceReport("zotero", ERROR,
                                 f"could not read the Zotero database: {type(exc).__name__}: {exc}"), None
         if not paths:
             ms = int((time.monotonic() - start) * 1000)
             return SourceReport("zotero", NOT_FOUND, f"no PDF for this DOI ({how})", elapsed_ms=ms), None
-        copy = af_zotero.choose_copy(paths, doi)
+        copy = af_zotero.choose_copy(paths, doi, title)
         ms = int((time.monotonic() - start) * 1000)
         if copy.path is not None:
             return SourceReport("zotero", OK, f"PDF in Zotero ({how}); identity "

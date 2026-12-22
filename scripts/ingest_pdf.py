@@ -51,7 +51,8 @@ def ingest(pdf: Path, raw_doi: str, repo: af_repo.Repository, *, dry_run: bool,
                           "use --accept-mismatch if you are sure"}
     if ident.verdict == af_identity.COMPANION and not accept_mismatch:
         return {**out, "status": "refused", "exit_code": EXIT_NOT_FOUND,
-                "reason": f"{ident.detail}; use --accept-mismatch if this is the document you want"}
+                "reason": f"{ident.detail}; use --accept-mismatch if this is the document you want "
+                          "(for example when the DOI is the notice's own)"}
     if ident.verdict == af_identity.TRUNCATED:
         return {**out, "status": "refused", "exit_code": EXIT_NOT_FOUND, "reason": ident.detail}
     status, info = repo.lookup(doi)

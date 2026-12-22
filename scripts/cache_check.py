@@ -71,13 +71,14 @@ def check_one(raw: str, repo: af_repo.Repository, settings: dict, use_zotero: bo
         else:
             try:
                 paths = af_zotero.lookup_all(data_dir, doi)
+                title = af_zotero.lookup_title(data_dir, doi) if paths else None
             except Exception as exc:  # noqa: BLE001 - report a broken Zotero database, never a miss
                 out["zotero"] = {"state": "error", "reason": f"{type(exc).__name__}: {exc}"}
                 incomplete.append("Zotero database could not be read")
             else:
                 # The same identity check find_pdf.py applies: a wrong or cut-off copy is
                 # never a hit; a copy that cannot be confirmed is labelled.
-                copy = af_zotero.choose_copy(paths, doi)
+                copy = af_zotero.choose_copy(paths, doi, title)
                 if copy.path is not None:
                     ok = copy.identity.verdict == af_identity.OK
                     hit = {**out, "status": "hit" if ok else "hit_unverified",

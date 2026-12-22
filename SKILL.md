@@ -145,7 +145,8 @@ file already stored under that DOI.
 
 `cache_check.py --recheck` lists files stored earlier that open as such a
 document. It changes nothing: show the list to the user, with any files it could
-not read. Only when the user agrees that a listed file is the wrong one, move it to
+not read. A listed correction or retraction is right when the DOI is the notice's
+own. Only when the user agrees that a listed file is the wrong one, move it to
 `quarantine/` with `cache_check.py --set-aside "<DOI>"`, then fetch the article again.
 
 ## Notes

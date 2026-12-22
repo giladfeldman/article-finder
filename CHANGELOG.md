@@ -10,7 +10,9 @@
   address that serves only supplements, is now `companion_file`: held in
   `quarantine/`, and the search goes on. `ingest_pdf.py` refuses it unless
   `--accept-mismatch` is given, and a copy in Zotero is skipped. Unusual headings
-  can still get through.
+  can still get through. A correction or retraction notice that you ask for by its own
+  DOI is still returned; `ingest_pdf.py` does not know the title, so it refuses such a
+  notice too, and `--accept-mismatch` stores it.
 - Doubtful cases are `found_unverified`: such a heading behind a cover sheet, a
   notice of over 3 pages with no article behind it, or a file of 2-3 pages that
   opens as a notice but has an article heading further on.

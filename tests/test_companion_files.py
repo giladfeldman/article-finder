@@ -84,6 +84,15 @@ COMPANIONS = {
     "decision letter": "Decision letter",
     "author response": "Author Response",
     "lowercase wordmark": "nature portfolio | reporting summary",
+    "web appendix A": "Web Appendix A",
+    "appendices": "Appendices",
+    "extended data": "Extended Data Fig. 1",
+    "retraction of a citation": "Retraction of Author and Author (2010)",
+    "editorial decision letter": "Editorial decision letter",
+    "heading over two lines": ["Supplementary", "Materials"],
+    "capitals over two lines": ["SUPPLEMENTAL", "MATERIAL"],
+    "review file over two lines": ["Peer Review", "File"],
+    "online supplement over two lines": ["Online", "Supplement"],
     "below a masthead": ["Journal of Tests 80 (2019) 1", "Contents lists available at ScienceDirect",
                          "Journal of Tests", "journal homepage: www.example.com/locate/x",
                          "https://doi.org/10.1234/other", "Corrigendum"],
@@ -116,6 +125,9 @@ ARTICLES = {
     "hyphen after information": ["Supporting Information-Seeking in Older Adults", TITLE],
     "title about correction of": ["Correction of Refractive Error in Children", TITLE],
     "title about correction for": ["Correction for Multiple Testing", TITLE],
+    "topic over two lines": ["Supporting", "Information Seeking in Older Adults", TITLE],
+    "pointer over two lines": ["Supplementary", "materials", "are available online", TITLE],
+    "journal supplement banner": ["Supplement", TITLE],
     "title about retraction": ["Retractions in the social sciences since 1990", TITLE],
 }
 
@@ -480,3 +492,32 @@ def test_set_aside_of_a_file_that_is_open_elsewhere_says_so(home, capsys, monkey
     code, doc = cache(["--set-aside", DOI], capsys)
     assert code == 0 and doc["status"] == "set_aside" and "could not be removed" in doc["note"], doc
     assert len(list(folder.iterdir())) == 1 and Path(doc["path"]).read_bytes() == SUPP
+
+
+def zotero_with_title(folder, title, pdfs):
+    import sqlite3
+    make_zotero(folder, DOI, pdfs)
+    con = sqlite3.connect(folder / "zotero.sqlite")
+    con.execute("INSERT INTO fields VALUES (1, 'title')")
+    con.execute("INSERT INTO itemDataValues VALUES (2, ?)", (title,))
+    con.execute("INSERT INTO itemData VALUES (1, 1, 2)")
+    con.commit()
+    con.close()
+    return folder
+
+
+@pytest.mark.parametrize("title,heading,found", [
+    (f"Retraction notice to: {TITLE}", "Retraction Notice", True),
+    (f"Correction to: {TITLE}", f"Correction to: {TITLE}", True),
+    ("Withdrawal: A Review of the Construct", "Withdrawal: A Review of the Construct", True),
+    (TITLE, "Retraction Notice", False)])
+def test_a_notice_kept_in_zotero_under_its_own_doi_is_returned(net, home, capsys, monkeypatch, tmp_path,
+                                                               title, heading, found):
+    """Release check 2026-12-22: 15 notices in a real library were refused though the DOI
+    was the notice's own. Zotero knows the title."""
+    z = zotero_with_title(tmp_path / "z", title, [pdf(heading, DOI)])
+    monkeypatch.setenv("ZOTERO_DATA_DIR", str(z))
+    _, (doc,), _ = run_find([DOI], capsys)
+    assert doc["found"] is found and (doc["source"] == "zotero") is found, doc
+    _, doc = cache([DOI], capsys)
+    assert (doc["status"] == "hit") is found, doc
