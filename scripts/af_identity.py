@@ -345,7 +345,7 @@ def _companion(data: bytes, pages: list[str], doi: str, title: str | None,
         # A repository cover sheet hides the document's own first page on page 2.
         second = normalize_text(pages[1]) if len(pages) > 1 else ""
         behind = companion_kind(second, title) if len(_words(first)) < _COVER_SHEET_WORDS else None
-        if behind:
+        if behind and not (behind[0] == REVIEW_KIND and _REVIEW_DOI.match(doi)):
             return Identity(UNVERIFIED, "heading", f"page 2 opens with \"{behind[1]}\": it may be "
                             f"{behind[0]}, not the article", printed)
         return None

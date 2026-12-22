@@ -317,6 +317,16 @@ def test_a_published_review_asked_for_by_its_own_doi_is_kept():
     assert v.verdict == ai.OK, v
 
 
+def test_a_published_review_with_the_comments_on_page_2_is_kept(monkeypatch):
+    """Library comparison 2026-12-22: 10.24072/pci.rr.100646 became unverified."""
+    doi = "10.24072/pci.rr.100000"
+    texts = [f"{TITLE}\nhttps://doi.org/{doi}", "Reviewers' Comments:"]
+    monkeypatch.setattr(ai, "extract_pages", lambda data, n, ex: texts[:n])
+    assert ai.check_identity(GOOD, doi, TITLE, extractor="pypdf").verdict == ai.OK
+    v = ai.check_identity(GOOD, DOI, TITLE, extractor="pypdf")
+    assert v.verdict == ai.UNVERIFIED and "page 2 opens" in v.detail, "only for a review's own DOI"
+
+
 def test_a_long_supplement_is_still_a_supplement(monkeypatch):
     texts = [f"1\n \nSupplementary materials\nContents\n{TITLE}"] + ["Study 1"] * 12
     monkeypatch.setattr(ai, "extract_pages", lambda data, n, ex: texts[:n])
